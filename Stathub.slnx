@@ -57,6 +57,10 @@
     <Project Path="src/Modules/Stathub.Modules.Discipline/Stathub.Modules.Discipline.Application/Stathub.Modules.Discipline.Application.csproj" />
     <Project Path="src/Modules/Stathub.Modules.Discipline/Stathub.Modules.Discipline.Infrastructure/Stathub.Modules.Discipline.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Stathub.Modules.Media/">
+    <Project Path="src/Modules/Stathub.Modules.Media/Stathub.Modules.Media.Application/Stathub.Modules.Media.Application.csproj" />
+    <Project Path="src/Modules/Stathub.Modules.Media/Stathub.Modules.Media.Infrastructure/Stathub.Modules.Media.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Stathub.Modules.Matches.Domain.Tests/Stathub.Modules.Matches.Domain.Tests.csproj" />
     <Project Path="tests/Stathub.WebApi.IntegrationTests/Stathub.WebApi.IntegrationTests.csproj" />

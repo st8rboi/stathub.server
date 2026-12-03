@@ -145,6 +145,22 @@ public sealed class MatchService(
     }
 
     /// <summary>
+    /// Матчи турнира на указанный период для публикации расписания.
+    /// </summary>
+    public async Task<IReadOnlyList<MatchDto>> ListTournamentScheduleAsync(
+        Guid tournamentId,
+        DateTime fromUtc,
+        DateTime beforeUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var matches = await repository.GetByPeriodAsync(fromUtc, beforeUtc, cancellationToken);
+        return matches
+            .Where(match => match.TournamentId == tournamentId && match.Status != MatchStatus.Cancelled)
+            .Select(MatchDto.From)
+            .ToArray();
+    }
+
+    /// <summary>
     /// Сколько матчей команда доиграла в турнире после <paramref name="afterUtc"/> (и до
     /// <paramref name="beforeUtc"/>, если задано): отбытие дисквалификации. Считается по финальному
     /// свистку, а не по расписанию — матч, в котором игрок получил красную, сыгран до выдачи и

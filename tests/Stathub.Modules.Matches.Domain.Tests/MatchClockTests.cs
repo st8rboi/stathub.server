@@ -65,6 +65,24 @@ public sealed class MatchClockTests
     }
 
     [Fact]
+    public void Compute_HalftimeFreezesFirstPeriodAndSecondStartsWithoutResume()
+    {
+        var marks = MatchClock.Compute([
+            At(MatchEventType.MatchStarted, 0),
+            At(MatchEventType.MatchPaused, 24),
+            At(MatchEventType.PeriodEnded, 25),
+            At(MatchEventType.YellowCard, 29),
+            At(MatchEventType.PeriodStarted, 30),
+            At(MatchEventType.Goal, 30, 42)
+        ]);
+
+        Assert.Null(marks[2]);
+        Assert.Equal(new MatchClockMark(1, 24 * 60), marks[3]);
+        Assert.Null(marks[4]);
+        Assert.Equal(new MatchClockMark(2, 42), marks[5]);
+    }
+
+    [Fact]
     public void Compute_EventBeforeStart_HasNoMark()
     {
         var marks = MatchClock.Compute([At(MatchEventType.Goal, 1)]);

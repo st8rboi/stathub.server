@@ -219,6 +219,7 @@ public sealed class MatchEvent : Entity
     public bool IsLifecycle => Type is MatchEventType.MatchStarted
         or MatchEventType.MatchPaused
         or MatchEventType.MatchResumed
+        or MatchEventType.PeriodEnded
         or MatchEventType.PeriodStarted
         or MatchEventType.MatchFinished;
 
@@ -307,6 +308,7 @@ public sealed class MatchEvent : Entity
             case MatchEventType.MatchStarted:
             case MatchEventType.MatchPaused:
             case MatchEventType.MatchResumed:
+            case MatchEventType.PeriodEnded:
             case MatchEventType.PeriodStarted:
             case MatchEventType.MatchFinished:
                 break;

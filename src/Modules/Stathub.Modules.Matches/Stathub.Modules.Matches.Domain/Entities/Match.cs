@@ -200,6 +200,9 @@ public sealed class Match : AggregateRoot
             case MatchEventType.MatchResumed:
                 Resume(occurredAtUtc);
                 break;
+            case MatchEventType.PeriodEnded:
+                EndPeriod(occurredAtUtc);
+                break;
             case MatchEventType.PeriodStarted:
                 StartNextPeriod(occurredAtUtc);
                 break;
@@ -239,7 +242,7 @@ public sealed class Match : AggregateRoot
     {
         if (Status != MatchStatus.Pause)
             throw new DomainException(
-                "Матч можно возобновить только из состояния перерыва.");
+                "Продолжить текущий период можно только после паузы.");
 
         Status = MatchStatus.InProgress;
 
@@ -249,20 +252,31 @@ public sealed class Match : AggregateRoot
         PausedAtUtc = null;
     }
 
+    public void EndPeriod(DateTime occurredAtUtc)
+    {
+        if (Status is not (MatchStatus.InProgress or MatchStatus.Pause) || CurrentPeriod >= PeriodsCount)
+            throw new DomainException("Перерыв можно начать только в идущем матче, если есть следующий период.");
+
+        PausedAtUtc ??= occurredAtUtc;
+        Status = MatchStatus.Halftime;
+    }
+
     /// <summary>
-    /// Переход к следующему периоду. Матч при этом не останавливается: если игра шла,
-    /// она продолжается уже в новом периоде. Паузы считаются внутри периода, поэтому счётчик
-    /// обнуляется; если матч стоял на паузе, часы нового периода стоят на нуле до продолжения.
+    /// После перерыва часы нового периода идут с нуля. Для старых клиентов прямой переход
+    /// к следующему периоду сохраняет состояние секундомера.
     /// </summary>
     public void StartNextPeriod(DateTime occurredAtUtc)
     {
-        if (Status != MatchStatus.InProgress && Status != MatchStatus.Pause)
+        if (Status is not (MatchStatus.InProgress or MatchStatus.Pause or MatchStatus.Halftime))
             throw new DomainException(
                 "Перейти к следующему периоду можно только в идущем матче.");
 
         if (CurrentPeriod >= PeriodsCount)
             throw new DomainException(
                 $"В матче {PeriodsCount} период(ов), период {CurrentPeriod} — последний.");
+
+        if (Status == MatchStatus.Halftime)
+            Status = MatchStatus.InProgress;
 
         CurrentPeriod++;
         PeriodStartedAtUtc = occurredAtUtc;
@@ -277,9 +291,9 @@ public sealed class Match : AggregateRoot
     /// </summary>
     public void Finish(DateTime occurredAtUtc)
     {
-        if (Status is not (MatchStatus.InProgress or MatchStatus.Pause))
+        if (Status is not (MatchStatus.InProgress or MatchStatus.Pause or MatchStatus.Halftime))
             throw new DomainException(
-                "Матч можно закончить только начатым — в игре или на паузе.");
+                "Матч можно закончить только в игре, на паузе или на перерыве.");
 
         if (StartedAtUtc is { } startedAtUtc && occurredAtUtc < startedAtUtc)
             throw new DomainException("Финальный свисток не может быть раньше стартового.");

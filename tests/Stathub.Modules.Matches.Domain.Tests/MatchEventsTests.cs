@@ -269,6 +269,44 @@ public sealed class MatchEventsTests
         Assert.Equal(now.AddMinutes(60), match.PeriodStartedAtUtc);
     }
 
+    [Theory]
+    [InlineData(false, 25)]
+    [InlineData(true, 24)]
+    public void ApplyLifecycle_PeriodEndFreezesClockAndNextPeriodStartsRunning(bool paused, int stoppedMinute)
+    {
+        var match = CreateMatch();
+        var kickoff = DateTime.UtcNow;
+        match.Start(kickoff);
+        match.Stop(kickoff.AddMinutes(10));
+        match.Resume(kickoff.AddMinutes(12));
+        if (paused)
+            match.Stop(kickoff.AddMinutes(24));
+
+        var periodEnd = MatchEvent.Create(
+            Guid.NewGuid(), match.Id, MatchEventType.PeriodEnded, null, null, null, null, null,
+            kickoff.AddMinutes(25), sequenceNumber: 1);
+        match.EnsureCanAccept(periodEnd);
+        match.ApplyLifecycle(periodEnd);
+
+        Assert.True(periodEnd.IsLifecycle);
+        Assert.Equal(MatchStatus.Halftime, match.Status);
+        Assert.Equal(1, match.CurrentPeriod);
+        Assert.Equal(kickoff.AddMinutes(stoppedMinute), match.PausedAtUtc);
+        Assert.Equal(120_000, match.PeriodPausedMilliseconds);
+        Assert.Throws<DomainException>(() => match.Resume(kickoff.AddMinutes(26)));
+        Assert.Throws<DomainException>(() => match.EndPeriod(kickoff.AddMinutes(26)));
+
+        var nextStart = kickoff.AddMinutes(40);
+        match.StartNextPeriod(nextStart);
+
+        Assert.Equal(MatchStatus.InProgress, match.Status);
+        Assert.Equal(2, match.CurrentPeriod);
+        Assert.Equal(nextStart, match.PeriodStartedAtUtc);
+        Assert.Equal(0, match.PeriodPausedMilliseconds);
+        Assert.Null(match.PausedAtUtc);
+        Assert.Throws<DomainException>(() => match.EndPeriod(nextStart.AddMinutes(25)));
+    }
+
     [Fact]
     public void ApplyLifecycle_InvalidTransition_Throws()
     {

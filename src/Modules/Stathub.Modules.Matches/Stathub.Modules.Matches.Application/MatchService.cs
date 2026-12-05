@@ -112,7 +112,7 @@ public sealed class MatchService(
     public async Task<IReadOnlyList<MatchDto>> ListLiveAsync(CancellationToken cancellationToken = default)
     {
         var matches = await repository.GetByStatusAsync(
-            [MatchStatus.InProgress, MatchStatus.Pause],
+            [MatchStatus.InProgress, MatchStatus.Pause, MatchStatus.Halftime],
             cancellationToken);
 
         return matches

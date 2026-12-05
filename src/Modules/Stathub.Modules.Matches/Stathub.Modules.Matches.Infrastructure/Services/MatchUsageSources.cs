@@ -93,6 +93,7 @@ internal sealed class MatchCompetitionUsageSource(MatchesDbContext dbContext) : 
             match => match.StageId == stageId
                      && (match.Status == MatchStatus.InProgress
                          || match.Status == MatchStatus.Pause
+                         || match.Status == MatchStatus.Halftime
                          || match.Status == MatchStatus.Finished
                          || dbContext.MatchEvents.Any(matchEvent => matchEvent.MatchId == match.Id)),
             cancellationToken);

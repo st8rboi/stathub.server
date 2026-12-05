@@ -13,7 +13,7 @@ internal sealed class MatchResultsReader(IMatchRepository repository) : IMatchRe
         var matches = await repository.GetByStageIdAsync(stageId, cancellationToken);
 
         return matches
-            .Where(match => match.Status is MatchStatus.Finished or MatchStatus.InProgress or MatchStatus.Pause)
+            .Where(match => match.Status is MatchStatus.Finished or MatchStatus.InProgress or MatchStatus.Pause or MatchStatus.Halftime)
             .Select(match => new StageMatchResultDto(
                 match.Id,
                 match.HomeTeamId,

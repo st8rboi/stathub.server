@@ -21,4 +21,5 @@ public sealed record PlayerStatisticsEntry(
     int RedCards,
     int Matches,
     int PenaltyGoals = 0,
-    int PenaltiesMissed = 0);
+    int PenaltiesMissed = 0,
+    decimal? PreventedGoals = null);

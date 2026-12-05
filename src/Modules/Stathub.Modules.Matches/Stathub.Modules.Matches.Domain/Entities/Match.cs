@@ -419,7 +419,7 @@ public sealed class Match : AggregateRoot
     /// </summary>
     private static void EnsureAllowedBeforeKickOff(MatchEvent matchEvent)
     {
-        if (matchEvent.IsStatistic || matchEvent.Type == MatchEventType.EventVoided)
+        if (matchEvent.IsStatistic || matchEvent.Type is MatchEventType.EventVoided or MatchEventType.GoalkeeperAssigned)
             return;
 
         throw new DomainException("Матч ещё не начат: сначала начните матч, затем отмечайте события.");

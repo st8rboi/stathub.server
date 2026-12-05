@@ -22,7 +22,7 @@ public static class PlayerStatisticsCalculator
         foreach (var matchEvent in events)
         {
             if (matchEvent.PlayerId is { } playerId)
-                Accumulate(accumulators, playerId, matchEvent).Apply(matchEvent.Kind, matchEvent.Value, matchEvent.IsPenalty);
+                Accumulate(accumulators, playerId, matchEvent).Apply(matchEvent.Kind, matchEvent.Value, matchEvent.IsPenalty, matchEvent.PreventedGoals);
 
             // Ассистент — второй игрок гола; засчитываем его данным автора передачи.
             if (matchEvent.Kind == PlayerEventKind.Goal && matchEvent.RelatedPlayerId is { } assistId
@@ -43,7 +43,8 @@ public static class PlayerStatisticsCalculator
                 pair.Value.RedCards,
                 pair.Value.MatchIds.Count,
                 pair.Value.PenaltyGoals,
-                pair.Value.PenaltiesMissed))
+                pair.Value.PenaltiesMissed,
+                pair.Value.PreventedGoals))
             // Порядок детерминирован: сначала голы, затем передачи, затем матчи и Id.
             .OrderByDescending(entry => entry.Goals)
             .ThenByDescending(entry => entry.Assists)
@@ -94,10 +95,16 @@ public static class PlayerStatisticsCalculator
         public int PenaltyGoals { get; private set; }
         public int PenaltiesMissed { get; private set; }
 
-        public void Apply(PlayerEventKind kind, int value = 1, bool isPenalty = false)
+        public decimal? PreventedGoals { get; private set; }
+
+        public void Apply(PlayerEventKind kind, int value = 1, bool isPenalty = false, decimal? preventedGoals = null)
         {
             switch (kind)
             {
+                case PlayerEventKind.Goalkeeper:
+                    if (preventedGoals.HasValue)
+                        PreventedGoals = (PreventedGoals ?? 0m) + preventedGoals.Value;
+                    break;
                 case PlayerEventKind.Goal:
                     Goals += value;
                     if (isPenalty)

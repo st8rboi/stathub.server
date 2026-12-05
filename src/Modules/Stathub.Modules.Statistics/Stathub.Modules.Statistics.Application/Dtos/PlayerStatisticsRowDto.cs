@@ -14,4 +14,5 @@ public sealed record PlayerStatisticsRowDto(
     int YellowCards,
     int RedCards,
     int PenaltyGoals,
-    int PenaltiesMissed);
+    int PenaltiesMissed,
+    decimal? PreventedGoals = null);

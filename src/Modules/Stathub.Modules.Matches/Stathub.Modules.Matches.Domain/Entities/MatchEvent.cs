@@ -254,6 +254,12 @@ public sealed class MatchEvent : Entity
                     throw new DomainException("Ассистент не может совпадать с автором гола.");
                 break;
 
+            case MatchEventType.GoalkeeperAssigned:
+                if (teamId.GetValueOrDefault() == Guid.Empty || playerId.GetValueOrDefault() == Guid.Empty
+                    || relatedPlayerId is not null || targetEventId is not null)
+                    throw new DomainException("Для назначения вратаря укажите команду и игрока.");
+                break;
+
             case MatchEventType.OwnGoal:
                 if (teamId is null)
                     throw new DomainException("Гол должен быть привязан к команде.");

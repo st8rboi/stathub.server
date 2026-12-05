@@ -46,6 +46,38 @@ public sealed class PublicStatisticsTests(StathubApiFactory factory)
         Assert.DoesNotContain("/uploads/", sheet);
     }
 
+    [Fact]
+    public async Task AssignedKeeperGetsOpponentXgMinusFinalScore()
+    {
+        var organizer = await factory.CreateOrganizerAsync();
+        var tournament = await organizer.CreateTournamentAsync();
+        var stage = await organizer.CreateStageAsync(tournament);
+        (await organizer.Client.PostAsync($"/leagues/{organizer.LeagueId}/publish", null)).EnsureSuccessStatusCode();
+        var home = await organizer.CreateTeamAsync();
+        var away = await organizer.CreateTeamAsync();
+        var entry = await organizer.RegisterTeamAsync(stage, home);
+        await organizer.RegisterTeamAsync(stage, away);
+        var keeper = await (await organizer.Client.PostAsJsonAsync("/players", new { fullName = "Иванов" })).ReadIdAsync();
+        (await organizer.Client.PostAsJsonAsync($"/divisions/{organizer.GetDivisionId(stage)}/teams/{entry}/players",
+            new { playerId = keeper })).EnsureSuccessStatusCode();
+
+        var match = await organizer.CreateMatchAsync(stage, home, away);
+        var now = DateTime.UtcNow.AddMinutes(-2);
+        object[] events = [
+            Event("GoalkeeperAssigned", home, keeper, now, 1),
+            Event("MatchStarted", null, null, now, 2),
+            new { id = Guid.NewGuid(), type = "Shot", teamId = away, expectedGoals = 0.65m,
+                clientTimestampUtc = now.AddSeconds(1), sequenceNumber = 3 },
+            Event("Goal", away, null, now.AddSeconds(2), 4),
+            Event("MatchFinished", null, null, now.AddSeconds(3), 5)];
+        (await organizer.Client.PostAsJsonAsync($"/matches/{match}/events", new { events })).EnsureSuccessStatusCode();
+
+        var json = await factory.CreateClient().GetFromJsonAsync<JsonElement>($"/public/tournaments/{tournament}/statistics");
+        var row = Assert.Single(json.GetProperty("rows").EnumerateArray());
+        Assert.Equal(keeper, row.GetProperty("playerId").GetGuid());
+        Assert.Equal(-0.35m, row.GetProperty("preventedGoals").GetDecimal());
+    }
+
     private async Task<(Guid TournamentId, int Scorers)> CreateScoringTournamentAsync()
     {
         var organizer = await factory.CreateOrganizerAsync();

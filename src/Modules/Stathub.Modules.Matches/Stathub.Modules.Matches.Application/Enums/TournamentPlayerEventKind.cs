@@ -11,5 +11,6 @@ public enum TournamentPlayerEventKind
     OwnGoal = 1,
     YellowCard = 2,
     RedCard = 3,
-    PenaltyMissed = 4
+    PenaltyMissed = 4,
+    Goalkeeper
 }

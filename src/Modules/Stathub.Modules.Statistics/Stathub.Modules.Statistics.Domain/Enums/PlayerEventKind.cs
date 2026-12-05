@@ -12,5 +12,6 @@ public enum PlayerEventKind
     YellowCard = 2,
     RedCard = 3,
     Assist = 4,
-    PenaltyMissed = 5
+    PenaltyMissed = 5,
+    Goalkeeper
 }

@@ -21,6 +21,20 @@ public sealed class TeamStatisticsTests
     private static readonly Guid OtherStageMatch = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000003");
 
     [Fact]
+    public void PreventedGoalsSumAcrossMatchesAndStayNullForFieldPlayers()
+    {
+        var rows = PlayerStatisticsCalculator.Calculate([
+            new(StageMatch1, Ivanov, Alpha, null, PlayerEventKind.Goalkeeper, PreventedGoals: 0.65m),
+            new(StageMatch1, Ivanov, Alpha, null, PlayerEventKind.YellowCard),
+            new(StageMatch2, Ivanov, Alpha, null, PlayerEventKind.Goalkeeper, PreventedGoals: -1.25m),
+            new(StageMatch1, Petrov, Beta, null, PlayerEventKind.Goal)]);
+        var keeper = rows.Single(row => row.PlayerId == Ivanov);
+        Assert.Equal(-0.60m, keeper.PreventedGoals);
+        Assert.Equal(2, keeper.Matches);
+        Assert.Null(rows.Single(row => row.PlayerId == Petrov).PreventedGoals);
+    }
+
+    [Fact]
     public void CalculateForTeam_CountsOnlyEventsOfTeamInGivenMatches()
     {
         var events = new[]

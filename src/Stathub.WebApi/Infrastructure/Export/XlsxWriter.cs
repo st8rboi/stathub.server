@@ -103,6 +103,9 @@ public sealed class XlsxWriter
                     case int number:
                         xml.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{style}><v>{number}</v></c>");
                         break;
+                    case decimal amount:
+                        xml.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{style}><v>{amount}</v></c>");
+                        break;
                     case var value:
                         xml.Append(CultureInfo.InvariantCulture,
                             $"<c r=\"{reference}\" t=\"inlineStr\"{style}><is><t xml:space=\"preserve\">{Escape(value.ToString())}</t></is></c>");

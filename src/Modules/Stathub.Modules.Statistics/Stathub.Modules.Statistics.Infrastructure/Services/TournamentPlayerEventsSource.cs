@@ -24,7 +24,8 @@ public sealed class TournamentPlayerEventsSource(ITournamentPlayerEventReader re
                 matchEvent.RelatedPlayerId,
                 ToDomainKind(matchEvent.Kind),
                 matchEvent.Value,
-                matchEvent.IsPenalty))
+                matchEvent.IsPenalty,
+                matchEvent.PreventedGoals))
             .ToList();
     }
 
@@ -35,6 +36,7 @@ public sealed class TournamentPlayerEventsSource(ITournamentPlayerEventReader re
         TournamentPlayerEventKind.YellowCard => PlayerEventKind.YellowCard,
         TournamentPlayerEventKind.RedCard => PlayerEventKind.RedCard,
         TournamentPlayerEventKind.PenaltyMissed => PlayerEventKind.PenaltyMissed,
+        TournamentPlayerEventKind.Goalkeeper => PlayerEventKind.Goalkeeper,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Неизвестный тип события турнира.")
     };
 }

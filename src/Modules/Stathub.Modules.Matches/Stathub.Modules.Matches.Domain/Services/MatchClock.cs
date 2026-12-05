@@ -8,7 +8,7 @@ public sealed record MatchClockMark(int Period, int ElapsedSeconds);
 /// <summary>
 /// Секундомер матча, восстановленный по логу событий. Правила те же, что у живых часов
 /// <see cref="Entities.Match"/>: паузы внутри периода не считаются игровым временем,
-/// новый период обнуляет часы; если матч стоял на паузе, часы нового периода стоят до продолжения.
+/// новый период обнуляет часы и запускает их после перерыва.
 /// Это производная от событий (read-model), а не хранимая «истина» — см. AGENTS.md.
 /// </summary>
 public static class MatchClock
@@ -26,6 +26,7 @@ public static class MatchClock
         DateTime periodStartedAtUtc = default;
         DateTime? pausedAtUtc = null;
         var pausedMilliseconds = 0d;
+        var halftime = false;
 
         for (var index = 0; index < timeline.Count; index++)
         {
@@ -38,10 +39,16 @@ public static class MatchClock
                     periodStartedAtUtc = occurredAtUtc;
                     pausedAtUtc = null;
                     pausedMilliseconds = 0;
+                    halftime = false;
                     break;
 
                 case MatchEventType.MatchPaused:
                     pausedAtUtc ??= occurredAtUtc;
+                    break;
+
+                case MatchEventType.PeriodEnded:
+                    pausedAtUtc ??= occurredAtUtc;
+                    halftime = true;
                     break;
 
                 case MatchEventType.MatchResumed:
@@ -54,7 +61,8 @@ public static class MatchClock
                     period++;
                     periodStartedAtUtc = occurredAtUtc;
                     pausedMilliseconds = 0;
-                    pausedAtUtc = pausedAtUtc is null ? null : occurredAtUtc;
+                    pausedAtUtc = halftime || pausedAtUtc is null ? null : occurredAtUtc;
+                    halftime = false;
                     break;
 
                 case MatchEventType.MatchFinished:

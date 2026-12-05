@@ -176,7 +176,8 @@ public sealed record PublicPlayerStatisticsRowDto(
     int YellowCards,
     int RedCards,
     int PenaltyGoals,
-    int PenaltiesMissed)
+    int PenaltiesMissed,
+    decimal? PreventedGoals = null)
 {
     public static PublicPlayerStatisticsRowDto From(PlayerStatisticsRowDto row, string? photoUrl) => new(
         row.PlayerId,
@@ -192,7 +193,8 @@ public sealed record PublicPlayerStatisticsRowDto(
         row.YellowCards,
         row.RedCards,
         row.PenaltyGoals,
-        row.PenaltiesMissed);
+        row.PenaltiesMissed,
+        row.PreventedGoals);
 }
 
 /// <summary>

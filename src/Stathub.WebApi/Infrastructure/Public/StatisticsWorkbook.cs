@@ -29,11 +29,11 @@ public static class StatisticsWorkbook
             .ToList();
 
         var writer = new XlsxWriter()
-            .SetColumnWidths(5, 36, 32, 6, 6, 6, 7, 6, 6, 6, 6, 6)
+            .SetColumnWidths(5, 36, 32, 6, 6, 6, 7, 6, 6, 6, 6, 6, 12)
             .AddRow([$"Статистика игроков: {title}"], bold: true)
             .AddRow([$"Сформировано {generatedAtUtc:dd.MM.yyyy HH:mm} UTC · статхаб.рф"])
             .AddRow([])
-            .AddTableHeader(["№", "Игрок", "Команда", "М", "Г", "А", "Г+П", "АГ", "ЖК", "КК", "Пен", "НП"]);
+            .AddTableHeader(["№", "Игрок", "Команда", "М", "Г", "А", "Г+П", "АГ", "ЖК", "КК", "Пен", "НП", "pG"]);
 
         for (var index = 0; index < rows.Count; index++)
         {
@@ -50,12 +50,13 @@ public static class StatisticsWorkbook
                 row.YellowCards,
                 row.RedCards,
                 row.PenaltyGoals,
-                row.PenaltiesMissed
+                row.PenaltiesMissed,
+                row.PreventedGoals
             ]);
         }
 
         writer.AddRow([]);
-        writer.AddRow(["М — матчи, в которых у игрока было событие; Г — голы (бонусный мяч — за два); А — передачи; АГ — автоголы; ЖК/КК — карточки; Пен — из них голов с пенальти; НП — незабитые пенальти. Отменённые события не учитываются."]);
+        writer.AddRow(["М — матчи, в которых у игрока было событие; Г — голы (бонусный мяч — за два); А — передачи; АГ — автоголы; ЖК/КК — карточки; Пен — из них голов с пенальти; НП — незабитые пенальти; pG — xG соперника минус пропущенные голы за матчи в воротах. Отменённые события не учитываются."]);
 
         return ($"{SafeFileName($"Статистика — {title}")}.xlsx", writer.Build("Статистика"));
     }

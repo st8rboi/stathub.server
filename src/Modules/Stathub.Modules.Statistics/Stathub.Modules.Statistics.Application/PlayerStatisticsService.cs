@@ -79,7 +79,8 @@ public sealed class PlayerStatisticsService(
                     entry.YellowCards,
                     entry.RedCards,
                     entry.PenaltyGoals,
-                    entry.PenaltiesMissed);
+                    entry.PenaltiesMissed,
+                    entry.PreventedGoals);
             })
             .ToList();
     }

@@ -126,6 +126,41 @@ public sealed class MatchStatisticsTests
             match.EnsureCanAccept(Stat(match, MatchEventType.Goal, HomeTeamId, 12, finalWhistle.AddMinutes(-1))));
     }
 
+    [Fact]
+    public void GoalkeepersReceiveOpponentXgMinusScoreForTheirSide()
+    {
+        var match = CreateMatch();
+        var home = Assign(match, HomeTeamId, 1);
+        var away = Assign(match, AwayTeamId, 2);
+        var wrong = Assign(match, HomeTeamId, 3);
+        match.EnsureCanAccept(home);
+        var events = new[] { home, away, wrong, Void(match, wrong, 4),
+            Stat(match, MatchEventType.Shot, AwayTeamId, 5, xg: 0.65m),
+            Stat(match, MatchEventType.ShotOnTarget, HomeTeamId, 6, xg: 0.4m) };
+        var rows = GoalkeeperStatistics.Calculate(HomeTeamId, AwayTeamId, 0, 1, events).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(new(HomeTeamId, home.PlayerId!.Value, -0.35m), rows);
+        Assert.Contains(new(AwayTeamId, away.PlayerId!.Value, 0.4m), rows);
+    }
+
+    [Fact]
+    public void GoalkeeperRequiresMatchStatisticsAndOnlyLatestActiveAssignmentCounts()
+    {
+        var match = CreateMatch();
+        var first = Assign(match, HomeTeamId, 1);
+        var second = Assign(match, HomeTeamId, 2);
+        Assert.Empty(GoalkeeperStatistics.Calculate(HomeTeamId, AwayTeamId, 0, 0, [first]));
+        var row = Assert.Single(GoalkeeperStatistics.Calculate(HomeTeamId, AwayTeamId, 0, 0,
+            [second, first, Stat(match, MatchEventType.Corner, HomeTeamId, 3)]));
+        Assert.Equal(second.PlayerId, row.PlayerId);
+        Assert.Equal(0m, row.PreventedGoals);
+        Assert.Throws<DomainException>(() => Stat(match, MatchEventType.GoalkeeperAssigned, HomeTeamId, 4));
+    }
+
+    private static MatchEvent Assign(Match match, Guid team, long sequence) =>
+        MatchEvent.Create(Guid.NewGuid(), match.Id, MatchEventType.GoalkeeperAssigned, team,
+            Guid.NewGuid(), null, null, null, DateTime.UtcNow, sequence);
+
     private static Match CreateMatch() => Match.Create(
         Guid.NewGuid(),
         Guid.NewGuid(),

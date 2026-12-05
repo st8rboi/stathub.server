@@ -17,4 +17,5 @@ public sealed record TournamentPlayerEventDto(
     Guid? RelatedPlayerId,
     TournamentPlayerEventKind Kind,
     int Value = 1,
-    bool IsPenalty = false);
+    bool IsPenalty = false,
+    decimal? PreventedGoals = null);

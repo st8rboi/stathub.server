@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Stathub.Modules.Matches.Domain.Services;
 using Stathub.Modules.Matches.Application.Dtos;
 using Stathub.Modules.Matches.Application.Enums;
 using Stathub.Modules.Matches.Application.Interfaces;
@@ -27,43 +28,36 @@ internal sealed class TournamentPlayerEventReader(MatchesDbContext dbContext) : 
         Guid divisionId,
         CancellationToken cancellationToken = default)
     {
-        var events = await dbContext.MatchEvents
-            .AsNoTracking()
-            // Отменённый матч (начат по ошибке, не состоялся) в статистику игроков не идёт.
-            .Where(matchEvent => dbContext.Matches
-                .Any(match => match.Id == matchEvent.MatchId
-                              && match.DivisionId == divisionId
-                              && match.Status != MatchStatus.Cancelled))
-            .Select(matchEvent => new
+        var rows = await (
+            from match in dbContext.Matches.AsNoTracking()
+            join item in dbContext.MatchEvents.AsNoTracking() on match.Id equals item.MatchId
+            where match.DivisionId == divisionId && match.Status != MatchStatus.Cancelled
+            select new { match.Id, match.HomeTeamId, match.AwayTeamId, match.Status,
+                match.HomeScore, match.AwayScore, Event = item }).ToListAsync(cancellationToken);
+
+        var result = new List<TournamentPlayerEventDto>();
+        foreach (var group in rows.GroupBy(row => row.Id))
+        {
+            var match = group.First();
+            var events = group.Select(row => row.Event).ToList();
+            var voided = events.Where(item => item.Type == MatchEventType.EventVoided)
+                .Select(item => item.TargetEventId).ToHashSet();
+            var active = events.Where(item => !voided.Contains(item.Id)).ToList();
+            foreach (var item in active)
             {
-                matchEvent.Id,
-                matchEvent.MatchId,
-                matchEvent.Type,
-                matchEvent.PlayerId,
-                matchEvent.RelatedPlayerId,
-                matchEvent.TeamId,
-                matchEvent.TargetEventId,
-                matchEvent.GoalKind
-            })
-            .ToListAsync(cancellationToken);
+                if ((item.PlayerId.HasValue || item.RelatedPlayerId.HasValue) && KindMap.TryGetValue(item.Type, out var kind))
+                    result.Add(new(item.MatchId, item.PlayerId, item.TeamId, item.RelatedPlayerId, kind,
+                        MatchEvent.GoalValue(item.GoalKind), item.GoalKind == GoalKind.Penalty));
+            }
 
-        var voidedIds = events
-            .Where(matchEvent => matchEvent.Type == MatchEventType.EventVoided && matchEvent.TargetEventId is not null)
-            .Select(matchEvent => matchEvent.TargetEventId!.Value)
-            .ToHashSet();
+            if (match.Status != MatchStatus.Finished)
+                continue;
 
-        return events
-            .Where(matchEvent => (matchEvent.PlayerId.HasValue || matchEvent.RelatedPlayerId.HasValue)
-                                 && !voidedIds.Contains(matchEvent.Id)
-                                 && KindMap.ContainsKey(matchEvent.Type))
-            .Select(matchEvent => new TournamentPlayerEventDto(
-                matchEvent.MatchId,
-                matchEvent.PlayerId,
-                matchEvent.TeamId,
-                matchEvent.RelatedPlayerId,
-                KindMap[matchEvent.Type],
-                MatchEvent.GoalValue(matchEvent.GoalKind),
-                matchEvent.GoalKind == GoalKind.Penalty))
-            .ToList();
+            foreach (var keeper in GoalkeeperStatistics.Calculate(match.HomeTeamId, match.AwayTeamId,
+                         match.HomeScore, match.AwayScore, events))
+                result.Add(new(match.Id, keeper.PlayerId, keeper.TeamId, null, TournamentPlayerEventKind.Goalkeeper,
+                    PreventedGoals: keeper.PreventedGoals));
+        }
+        return result;
     }
 }

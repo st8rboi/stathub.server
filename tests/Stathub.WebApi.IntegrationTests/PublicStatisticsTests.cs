@@ -46,8 +46,10 @@ public sealed class PublicStatisticsTests(StathubApiFactory factory)
         Assert.DoesNotContain("/uploads/", sheet);
     }
 
-    [Fact]
-    public async Task AssignedKeeperGetsOpponentXgMinusFinalScore()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AssignedKeeperGetsOpponentXgMinusFinalScore(bool assignAfterFinish)
     {
         var organizer = await factory.CreateOrganizerAsync();
         var tournament = await organizer.CreateTournamentAsync();
@@ -63,16 +65,37 @@ public sealed class PublicStatisticsTests(StathubApiFactory factory)
 
         var match = await organizer.CreateMatchAsync(stage, home, away);
         var now = DateTime.UtcNow.AddMinutes(-2);
-        object[] events = [
-            Event("GoalkeeperAssigned", home, keeper, now, 1),
+        var events = new List<object>();
+        if (!assignAfterFinish)
+            events.Add(Event("GoalkeeperAssigned", home, keeper, now, 1));
+
+        events.AddRange([
             Event("MatchStarted", null, null, now, 2),
             new { id = Guid.NewGuid(), type = "Shot", teamId = away, expectedGoals = 0.65m,
                 clientTimestampUtc = now.AddSeconds(1), sequenceNumber = 3 },
             Event("Goal", away, null, now.AddSeconds(2), 4),
-            Event("MatchFinished", null, null, now.AddSeconds(3), 5)];
+            Event("MatchFinished", null, null, now.AddSeconds(3), 5)]);
         (await organizer.Client.PostAsJsonAsync($"/matches/{match}/events", new { events })).EnsureSuccessStatusCode();
 
-        var json = await factory.CreateClient().GetFromJsonAsync<JsonElement>($"/public/tournaments/{tournament}/statistics");
+        var anonymous = factory.CreateClient();
+        var statisticsUrl = $"/public/tournaments/{tournament}/statistics";
+        if (assignAfterFinish)
+        {
+            var before = await anonymous.GetFromJsonAsync<JsonElement>(statisticsUrl);
+            Assert.DoesNotContain(before.GetProperty("rows").EnumerateArray(),
+                row => row.GetProperty("playerId").GetGuid() == keeper);
+
+            var correction = await organizer.Client.PostAsJsonAsync($"/matches/{match}/events", new
+            {
+                events = new[] { Event("GoalkeeperAssigned", home, keeper, DateTime.UtcNow, 6) }
+            });
+            correction.EnsureSuccessStatusCode();
+            var result = await correction.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Empty(result.GetProperty("rejectedEvents").EnumerateArray());
+            Assert.Equal("Finished", result.GetProperty("state").GetProperty("match").GetProperty("status").GetString());
+        }
+
+        var json = await anonymous.GetFromJsonAsync<JsonElement>(statisticsUrl);
         var row = Assert.Single(json.GetProperty("rows").EnumerateArray());
         Assert.Equal(keeper, row.GetProperty("playerId").GetGuid());
         Assert.Equal(-0.35m, row.GetProperty("preventedGoals").GetDecimal());

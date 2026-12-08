@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using Stathub.Modules.Leagues.Application;
 using Stathub.Modules.Leagues.Application.Dtos;
 using Stathub.Modules.Leagues.Application.Interfaces;
@@ -607,15 +609,28 @@ public sealed class PublicReadService(
         if (string.IsNullOrWhiteSpace(timeZone))
             return TimeZoneInfo.Utc;
 
-        try
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone))
+            return zone;
+
+        // В invariant-режиме .NET не преобразует IANA-идентификаторы браузера в имена Windows.
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 16299))
         {
-            return TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+            var windowsId = new StringBuilder(128);
+            var error = 0;
+            var length = GetWindowsTimeZoneId(timeZone, timeZone.Length, windowsId, windowsId.Capacity, ref error);
+            if (error <= 0 && length > 0 && length < windowsId.Capacity &&
+                TimeZoneInfo.TryFindSystemTimeZoneById(windowsId.ToString(), out zone))
+                return zone;
         }
-        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            throw new DomainException($"Неизвестный часовой пояс '{timeZone}'.");
-        }
+
+        throw new DomainException($"Неизвестный часовой пояс '{timeZone}'.");
     }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icuin.dll", EntryPoint = "ucal_getWindowsTimeZoneID", CharSet = CharSet.Unicode,
+        ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int GetWindowsTimeZoneId(
+        string id, int length, StringBuilder windowsId, int capacity, ref int error);
 
     /// <summary>Опубликована ли лига турнира; результат кэшируется на время одного запроса.</summary>
     private async Task<bool> IsPublishedAsync(
@@ -649,6 +664,8 @@ public sealed class PublicReadService(
     public async Task<PublicTournamentStatisticsDto> GetTournamentStatisticsAsync(
         Guid tournamentId,
         Guid? divisionId,
+        string? round,
+        string? timeZone,
         CancellationToken cancellationToken)
     {
         var info = await tournamentReader.GetPublicInfoAsync(tournamentId, cancellationToken)
@@ -665,9 +682,38 @@ public sealed class PublicReadService(
               ?? throw new NotFoundException($"Дивизион '{requestedDivisionId}' не найден в этом турнире.")
             : divisions.FirstOrDefault();
 
+        var rounds = new List<PublicStatisticsRoundDto>();
+        PublicStatisticsRoundDto? selectedRound = null;
+        IReadOnlySet<Guid>? matchIds = null;
+        if (selected is not null)
+        {
+            var zone = ResolveTimeZone(timeZone);
+            foreach (var stageId in selected.StageIds)
+            {
+                var matches = await matchService.ListByStageAsync(stageId, cancellationToken);
+                if (matches.Count == 0) continue;
+
+                var stage = await stagePublicReader.GetAsync(stageId, cancellationToken);
+                if (stage is null) continue;
+
+                foreach (var (option, ids) in GroupStatisticsRounds(stage, matches, zone))
+                {
+                    rounds.Add(option);
+                    if (option.Key == round)
+                    {
+                        selectedRound = option;
+                        matchIds = ids.ToHashSet();
+                    }
+                }
+            }
+        }
+
+        if (round is not null && selectedRound is null)
+            throw new NotFoundException($"Тур '{round}' не найден в этом дивизионе.");
+
         var rows = selected is null
             ? []
-            : await playerStatisticsService.GetDivisionStatisticsAsync(selected.DivisionId, cancellationToken);
+            : await playerStatisticsService.GetDivisionStatisticsAsync(selected.DivisionId, cancellationToken, matchIds);
 
         // Фото — из модуля Players: Statistics о них не знает.
         var photos = (await GetPlayersAsync(
@@ -688,7 +734,51 @@ public sealed class PublicReadService(
             selected?.DivisionId,
             divisions
                 .Select(division => new PublicDivisionRefDto(division.DivisionId, division.Name, division.Order))
-                .ToList());
+                .ToList(),
+            rounds,
+            selectedRound);
+    }
+
+    private static IEnumerable<(PublicStatisticsRoundDto Round, List<Guid> MatchIds)> GroupStatisticsRounds(
+        StagePublicInfoDto stage,
+        IReadOnlyList<MatchDto> matches,
+        TimeZoneInfo zone)
+    {
+        // Как в rounds.ts на странице этапа: разрыв в три дня начинает новый тур.
+        const int roundGapDays = 3;
+        var playoff = stage.FormatType == "Playoff";
+        var number = 0;
+        PublicStatisticsRoundDto? round = null;
+        List<Guid> matchIds = [];
+        foreach (var match in matches)
+        {
+            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
+                DateTime.SpecifyKind(match.ScheduledTimeUtc, DateTimeKind.Utc),
+                zone));
+            if (round is null || day.DayNumber - round.LastDay.DayNumber >= roundGapDays)
+            {
+                if (round is not null)
+                    yield return (round, matchIds);
+
+                number++;
+                round = new PublicStatisticsRoundDto(
+                    FormattableString.Invariant($"{stage.StageId:N}:{day:yyyy-MM-dd}"),
+                    stage.StageName,
+                    playoff ? null : number,
+                    day,
+                    day);
+                matchIds = [];
+            }
+            else if (day != round.LastDay)
+            {
+                round = round with { LastDay = day };
+            }
+
+            matchIds.Add(match.Id);
+        }
+
+        if (round is not null)
+            yield return (round, matchIds);
     }
 
     private async Task<Dictionary<Guid, StagePublicInfoDto?>> LoadStagesAsync(

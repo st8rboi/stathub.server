@@ -18,10 +18,14 @@ public sealed class PlayerStatisticsService(
 {
     public async Task<IReadOnlyList<PlayerStatisticsRowDto>> GetDivisionStatisticsAsync(
         Guid divisionId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<Guid>? matchIds = null)
     {
         var events = await eventsSource.GetByDivisionAsync(divisionId, cancellationToken);
-        return await ToRowsAsync(PlayerStatisticsCalculator.Calculate(events), cancellationToken);
+        var selectedEvents = matchIds is null
+            ? events
+            : events.Where(item => matchIds.Contains(item.MatchId));
+        return await ToRowsAsync(PlayerStatisticsCalculator.Calculate(selectedEvents), cancellationToken);
     }
 
     /// <summary>

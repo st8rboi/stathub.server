@@ -18,7 +18,11 @@ public static class StatisticsWorkbook
             ? statistics.Divisions.FirstOrDefault(item => item.Id == statistics.DivisionId)?.Name
             : null;
 
-        var title = string.Join(" · ", new[] { tournament.LeagueName, tournament.Name, division }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        var round = statistics.SelectedRound is { } selectedRound
+            ? $"{selectedRound.StageName} · {RoundLabel(selectedRound)}"
+            : null;
+        var title = string.Join(" · ", new[] { tournament.LeagueName, tournament.Name, division, round }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
 
         // Тот же порядок, что у «Бомбардиров» на витрине: голы, затем гол+пас, затем фамилия.
         var rows = statistics.Rows
@@ -59,6 +63,14 @@ public static class StatisticsWorkbook
         writer.AddRow(["М — матчи, в которых у игрока было событие; Г — голы (бонусный мяч — за два); А — передачи; АГ — автоголы; ЖК/КК — карточки; Пен — из них голов с пенальти; НП — незабитые пенальти; pG — xG соперника минус пропущенные голы за матчи в воротах. Отменённые события не учитываются."]);
 
         return ($"{SafeFileName($"Статистика — {title}")}.xlsx", writer.Build("Статистика"));
+    }
+
+    private static string RoundLabel(PublicStatisticsRoundDto round)
+    {
+        var dates = round.FirstDay == round.LastDay
+            ? FormattableString.Invariant($"{round.FirstDay:dd.MM.yyyy}")
+            : FormattableString.Invariant($"{round.FirstDay:dd.MM.yyyy}–{round.LastDay:dd.MM.yyyy}");
+        return round.Number is { } number ? $"{number} тур ({dates})" : dates;
     }
 
     /// <summary>

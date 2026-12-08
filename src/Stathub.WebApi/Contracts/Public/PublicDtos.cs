@@ -206,7 +206,16 @@ public sealed record PublicTournamentStatisticsDto(
     PublicTournamentHeaderDto Tournament,
     IReadOnlyList<PublicPlayerStatisticsRowDto> Rows,
     Guid? DivisionId,
-    IReadOnlyList<PublicDivisionRefDto> Divisions);
+    IReadOnlyList<PublicDivisionRefDto> Divisions,
+    IReadOnlyList<PublicStatisticsRoundDto> Rounds,
+    PublicStatisticsRoundDto? SelectedRound);
+
+public sealed record PublicStatisticsRoundDto(
+    string Key,
+    string StageName,
+    int? Number,
+    DateOnly FirstDay,
+    DateOnly LastDay);
 
 /// <summary>Шапка страницы команды.</summary>
 public sealed record PublicTeamDto(

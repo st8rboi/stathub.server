@@ -82,13 +82,16 @@ public sealed class PublicController(PublicReadService publicReadService) : Cont
     /// <summary>
     /// Статистика игроков: голы, автоголы, карточки и матчи с событиями. Считается по дивизиону
     /// <paramref name="divisionId"/>; если он не указан — по первому дивизиону турнира.
+    /// <paramref name="round"/> ограничивает расчёт выбранным туром из списка в ответе.
     /// </summary>
     [HttpGet("tournaments/{id:guid}/statistics")]
     public async Task<ActionResult<PublicTournamentStatisticsDto>> GetTournamentStatistics(
         Guid id,
         [FromQuery] Guid? divisionId,
+        [FromQuery] string? round,
+        [FromQuery] string? timeZone,
         CancellationToken cancellationToken) =>
-        Ok(await publicReadService.GetTournamentStatisticsAsync(id, divisionId, cancellationToken));
+        Ok(await publicReadService.GetTournamentStatisticsAsync(id, divisionId, round, timeZone, cancellationToken));
 
     /// <summary>
     /// Полная статистика игроков дивизиона файлом .xlsx (только текст, без фото и логотипов):
@@ -98,9 +101,11 @@ public sealed class PublicController(PublicReadService publicReadService) : Cont
     public async Task<IActionResult> DownloadTournamentStatistics(
         Guid id,
         [FromQuery] Guid? divisionId,
+        [FromQuery] string? round,
+        [FromQuery] string? timeZone,
         CancellationToken cancellationToken)
     {
-        var statistics = await publicReadService.GetTournamentStatisticsAsync(id, divisionId, cancellationToken);
+        var statistics = await publicReadService.GetTournamentStatisticsAsync(id, divisionId, round, timeZone, cancellationToken);
         var (fileName, content) = StatisticsWorkbook.Build(statistics, DateTime.UtcNow);
 
         return File(content, StatisticsWorkbook.ContentType, fileName);

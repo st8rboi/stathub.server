@@ -46,6 +46,91 @@ public sealed class PublicStatisticsTests(StathubApiFactory factory)
         Assert.DoesNotContain("/uploads/", sheet);
     }
 
+    [Fact]
+    public async Task RoundFilter_UsesCalendarDates_AndLimitsStatisticsAndXlsx()
+    {
+        var organizer = await factory.CreateOrganizerAsync();
+        var tournament = await organizer.CreateTournamentAsync();
+        var stage = await organizer.CreateStageAsync(tournament);
+        (await organizer.Client.PostAsync($"/leagues/{organizer.LeagueId}/publish", null)).EnsureSuccessStatusCode();
+
+        var home = await organizer.CreateTeamAsync();
+        var away = await organizer.CreateTeamAsync();
+        await organizer.RegisterTeamAsync(stage, home);
+        await organizer.RegisterTeamAsync(stage, away);
+
+        var firstScorer = await (await organizer.Client.PostAsJsonAsync("/players", new { fullName = "First Scorer" })).ReadIdAsync();
+        var secondScorer = await (await organizer.Client.PostAsJsonAsync("/players", new { fullName = "Second Scorer" })).ReadIdAsync();
+        await organizer.RegisterPlayerAsync(home, firstScorer);
+        await organizer.RegisterPlayerAsync(away, secondScorer);
+
+        foreach (var (startTimeUtc, team, scorer) in new[]
+        {
+            ("2026-05-09T22:00:00Z", home, firstScorer),
+            ("2026-05-12T01:00:00Z", home, firstScorer),
+            ("2026-05-14T21:00:00Z", away, secondScorer)
+        })
+        {
+            var match = await (await organizer.Client.PostAsJsonAsync("/matches", new
+            {
+                stageId = stage,
+                homeTeamId = home,
+                awayTeamId = away,
+                startTimeUtc
+            })).ReadIdAsync();
+
+            var now = DateTime.UtcNow.AddMinutes(-2);
+            var appended = await organizer.Client.PostAsJsonAsync($"/matches/{match}/events", new
+            {
+                events = new[]
+                {
+                    Event("MatchStarted", null, null, now, 1),
+                    Event("Goal", team, scorer, now.AddSeconds(1), 2)
+                }
+            });
+            appended.EnsureSuccessStatusCode();
+        }
+
+        using var anonymous = factory.CreateClient();
+        var statisticsUrl = $"/public/tournaments/{tournament}/statistics";
+        const string timeZone = "timeZone=Asia%2FYekaterinburg";
+        var overall = await anonymous.GetFromJsonAsync<JsonElement>($"{statisticsUrl}?{timeZone}");
+        Assert.Equal(2, overall.GetProperty("rows").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, overall.GetProperty("selectedRound").ValueKind);
+
+        var rounds = overall.GetProperty("rounds");
+        Assert.Equal(2, rounds.GetArrayLength());
+        Assert.Equal("2026-05-10", rounds[0].GetProperty("firstDay").GetString());
+        Assert.Equal("2026-05-12", rounds[0].GetProperty("lastDay").GetString());
+        Assert.Equal("2026-05-15", rounds[1].GetProperty("firstDay").GetString());
+
+        var roundKey = rounds[0].GetProperty("key").GetString()!;
+        var filter = $"round={Uri.EscapeDataString(roundKey)}&{timeZone}";
+        var filtered = await anonymous.GetFromJsonAsync<JsonElement>($"{statisticsUrl}?{filter}");
+        Assert.Equal(roundKey, filtered.GetProperty("selectedRound").GetProperty("key").GetString());
+        var row = Assert.Single(filtered.GetProperty("rows").EnumerateArray());
+        Assert.Equal(firstScorer, row.GetProperty("playerId").GetGuid());
+        Assert.Equal(2, row.GetProperty("goals").GetInt32());
+        Assert.Equal(2, row.GetProperty("matches").GetInt32());
+
+        var secondRoundKey = Uri.EscapeDataString(rounds[1].GetProperty("key").GetString()!);
+        var secondRound = await anonymous.GetFromJsonAsync<JsonElement>($"{statisticsUrl}?round={secondRoundKey}&{timeZone}");
+        Assert.Equal(secondScorer, Assert.Single(secondRound.GetProperty("rows").EnumerateArray()).GetProperty("playerId").GetGuid());
+
+        using var file = await anonymous.GetAsync($"{statisticsUrl}.xlsx?{filter}");
+        file.EnsureSuccessStatusCode();
+        await using var stream = await file.Content.ReadAsStreamAsync();
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var sheet = await reader.ReadToEndAsync();
+        Assert.Contains("1 тур", sheet);
+        Assert.Contains("First Scorer", sheet);
+        Assert.DoesNotContain("Second Scorer", sheet);
+
+        using var unknownRound = await anonymous.GetAsync($"{statisticsUrl}?round=unknown&{timeZone}");
+        Assert.Equal(HttpStatusCode.NotFound, unknownRound.StatusCode);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

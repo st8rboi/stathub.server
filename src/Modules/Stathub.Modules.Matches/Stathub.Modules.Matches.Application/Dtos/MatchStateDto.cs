@@ -9,4 +9,8 @@ public sealed record MatchStateDto(
     MatchDto Match,
     IReadOnlyList<MatchEventDto> Events,
     MatchStatisticsDto Statistics,
-    bool HasStatistics);
+    bool HasStatistics,
+    BonusBallDto? BonusBall);
+
+/// <summary>На паузе остаток равен ExpiresAtUtc минус PausedAtUtc. При продолжении срок сдвигается.</summary>
+public sealed record BonusBallDto(Guid TeamId, DateTime ExpiresAtUtc);

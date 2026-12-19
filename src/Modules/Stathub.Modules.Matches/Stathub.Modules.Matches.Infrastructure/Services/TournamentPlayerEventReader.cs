@@ -40,6 +40,7 @@ internal sealed class TournamentPlayerEventReader(MatchesDbContext dbContext) : 
         {
             var match = group.First();
             var events = group.Select(row => row.Event).ToList();
+            var bonus = BonusBall.Compute(events);
             var voided = events.Where(item => item.Type == MatchEventType.EventVoided)
                 .Select(item => item.TargetEventId).ToHashSet();
             var active = events.Where(item => !voided.Contains(item.Id)).ToList();
@@ -47,7 +48,7 @@ internal sealed class TournamentPlayerEventReader(MatchesDbContext dbContext) : 
             {
                 if ((item.PlayerId.HasValue || item.RelatedPlayerId.HasValue) && KindMap.TryGetValue(item.Type, out var kind))
                     result.Add(new(item.MatchId, item.PlayerId, item.TeamId, item.RelatedPlayerId, kind,
-                        MatchEvent.GoalValue(item.GoalKind), item.GoalKind == GoalKind.Penalty));
+                        bonus.ValueFor(item), item.GoalKind == GoalKind.Penalty));
             }
 
             if (match.Status != MatchStatus.Finished)

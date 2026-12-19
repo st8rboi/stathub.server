@@ -1,4 +1,5 @@
 using Stathub.Modules.Matches.Domain.Enums;
+using Stathub.Modules.Matches.Domain.Services;
 using Stathub.Modules.Matches.Domain.ValueObjects;
 using Stathub.Shared.Domain;
 using Stathub.Shared.Exceptions;
@@ -338,7 +339,7 @@ public sealed class Match : AggregateRoot
     /// суммировать события на каждый запрос (см. документацию, раздел 9).
     /// Отменённые события (на которые ссылается активный <c>EventVoided</c>) не учитываются,
     /// а автогол засчитывается сопернику команды, в чьи ворота он забит.
-    /// Бонусный мяч добавляет к счёту <see cref="MatchEvent.ScoreValue"/> (два).
+    /// Пока действует бонусный мяч, голы обеих команд идут за два.
     /// </summary>
     public void RebuildScoreProjection(IReadOnlyCollection<MatchEvent> events)
     {
@@ -353,6 +354,7 @@ public sealed class Match : AggregateRoot
                 voidedEventIds.Add(targetId);
         }
 
+        var bonus = BonusBall.Compute(events);
         var homeScore = 0;
         var awayScore = 0;
         var eventsForReview = 0;
@@ -368,16 +370,16 @@ public sealed class Match : AggregateRoot
             switch (matchEvent.Type)
             {
                 case MatchEventType.Goal when matchEvent.TeamId == HomeTeamId:
-                    homeScore += matchEvent.ScoreValue;
+                    homeScore += bonus.ValueFor(matchEvent);
                     break;
                 case MatchEventType.Goal when matchEvent.TeamId == AwayTeamId:
-                    awayScore += matchEvent.ScoreValue;
+                    awayScore += bonus.ValueFor(matchEvent);
                     break;
                 case MatchEventType.OwnGoal when matchEvent.TeamId == HomeTeamId:
-                    awayScore++;
+                    awayScore += bonus.ValueFor(matchEvent);
                     break;
                 case MatchEventType.OwnGoal when matchEvent.TeamId == AwayTeamId:
-                    homeScore++;
+                    homeScore += bonus.ValueFor(matchEvent);
                     break;
             }
         }
@@ -399,7 +401,10 @@ public sealed class Match : AggregateRoot
         EnsureProtocolOpenFor(matchEvent, organizerCorrection);
         EnsureEventBelongsToMatch(matchEvent);
 
-        if (matchEvent.GoalKind == GoalKind.Bonus && !BonusGoalEnabled)
+        if (matchEvent.Type == MatchEventType.BonusBallStarted && Status != MatchStatus.InProgress)
+            throw new DomainException("Бонусный мяч можно взять только во время игры.");
+
+        if ((matchEvent.Type == MatchEventType.BonusBallStarted || matchEvent.GoalKind == GoalKind.Bonus) && !BonusGoalEnabled)
             throw new DomainException("Бонусный мяч не предусмотрен регламентом этапа.");
     }
 

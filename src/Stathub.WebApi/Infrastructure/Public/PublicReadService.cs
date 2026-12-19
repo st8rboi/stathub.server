@@ -227,13 +227,15 @@ public sealed class PublicReadService(
                 item.matchEvent.PlayerId is { } photoPlayerId ? playerPhotos.GetValueOrDefault(photoPlayerId) : null,
                 item.matchEvent.GoalKind?.ToString(),
                 item.matchEvent.PlayerId,
-                item.matchEvent.RelatedPlayerId))
+                item.matchEvent.RelatedPlayerId,
+                item.matchEvent.ScoreValue))
             .ToList();
 
         return new PublicMatchPageDto(
             ToPublicMatch(state.Match, stage, teams),
             events,
-            state.HasStatistics ? state.Statistics : null);
+            state.HasStatistics ? state.Statistics : null,
+            state.BonusBall);
     }
 
     /// <summary>

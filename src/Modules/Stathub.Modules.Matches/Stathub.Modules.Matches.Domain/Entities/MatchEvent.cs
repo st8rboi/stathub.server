@@ -72,7 +72,7 @@ public sealed class MatchEvent : Entity
     /// </summary>
     public GoalKind? GoalKind { get; private set; }
 
-    /// <summary>Сколько гол добавляет к счёту команды: бонусный мяч — два, остальные — один.</summary>
+    /// <summary>Базовый вес гола для старых протоколов. Бонус по таймеру вычисляется из событий.</summary>
     public int ScoreValue => GoalValue(GoalKind);
 
     /// <summary>Вес гола в счёте и в личной статистике автора и ассистента.</summary>
@@ -253,6 +253,12 @@ public sealed class MatchEvent : Entity
                     throw new DomainException("Гол должен быть привязан к команде.");
                 if (playerId is not null && playerId == relatedPlayerId)
                     throw new DomainException("Ассистент не может совпадать с автором гола.");
+                break;
+
+            case MatchEventType.BonusBallStarted:
+                if (teamId.GetValueOrDefault() == Guid.Empty || playerId is not null
+                    || relatedPlayerId is not null || targetEventId is not null)
+                    throw new DomainException("Для бонусного мяча укажите только команду.");
                 break;
 
             case MatchEventType.GoalkeeperAssigned:

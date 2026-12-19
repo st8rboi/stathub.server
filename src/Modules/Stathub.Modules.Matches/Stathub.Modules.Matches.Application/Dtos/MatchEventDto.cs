@@ -23,9 +23,10 @@ public sealed record MatchEventDto(
     DateTime CreatedAtUtc,
     bool IsVoided,
     decimal? ExpectedGoals,
-    GoalKind? GoalKind)
+    GoalKind? GoalKind,
+    int? ScoreValue)
 {
-    internal static MatchEventDto From(MatchEvent matchEvent, IReadOnlySet<Guid> voidedEventIds) => new(
+    internal static MatchEventDto From(MatchEvent matchEvent, IReadOnlySet<Guid> voidedEventIds, int? scoreValue) => new(
         matchEvent.Id,
         matchEvent.MatchId,
         matchEvent.Type,
@@ -41,5 +42,6 @@ public sealed record MatchEventDto(
         matchEvent.CreatedAtUtc,
         voidedEventIds.Contains(matchEvent.Id),
         matchEvent.ExpectedGoals,
-        matchEvent.GoalKind);
+        matchEvent.GoalKind,
+        scoreValue);
 }

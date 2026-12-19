@@ -125,6 +125,10 @@ public sealed class MatchEventService(
                 match.EnsureCanAccept(matchEvent, organizerCorrection);
                 EnsureVoidTargetIsValid(matchEvent, eventsById);
 
+                if (matchEvent.Type == MatchEventType.BonusBallStarted &&
+                    BonusBall.Compute(eventsById.Values).IsActiveAt(matchEvent.EffectiveTimeUtc))
+                    throw new DomainException("Бонусный мяч уже действует.");
+
                 if (matchEvent.IsLifecycle)
                     match.ApplyLifecycle(matchEvent);
 
@@ -251,10 +255,17 @@ public sealed class MatchEventService(
             .Select(matchEvent => matchEvent.TargetEventId!.Value)
             .ToHashSet();
 
+        var bonus = BonusBall.Compute(events);
+        var activeBonus = match.Status is MatchStatus.InProgress or MatchStatus.Pause
+            && bonus.TeamId is { } teamId && bonus.IsActiveAt(match.PausedAtUtc ?? DateTime.UtcNow)
+            ? new BonusBallDto(teamId, bonus.ExpiresAtUtc)
+            : null;
+
         var eventDtos = events
             .OrderBy(matchEvent => matchEvent.SequenceNumber)
             .ThenBy(matchEvent => matchEvent.ClientTimestampUtc)
-            .Select(matchEvent => MatchEventDto.From(matchEvent, voidedEventIds))
+            .Select(item => MatchEventDto.From(item, voidedEventIds,
+                item.Type is MatchEventType.Goal or MatchEventType.OwnGoal ? bonus.ValueFor(item) : null))
             .ToList();
 
         var statistics = MatchStatistics.Compute(match.HomeTeamId, match.AwayTeamId, events);
@@ -263,7 +274,8 @@ public sealed class MatchEventService(
             MatchDto.From(match),
             eventDtos,
             MatchStatisticsDto.From(statistics),
-            !statistics.IsEmpty);
+            !statistics.IsEmpty,
+            activeBonus);
     }
 
     private async Task<Match> GetMatchOrThrowAsync(Guid matchId, CancellationToken cancellationToken) =>

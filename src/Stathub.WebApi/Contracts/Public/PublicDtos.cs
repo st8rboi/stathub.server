@@ -125,7 +125,8 @@ public sealed record PublicEventDto(
     string? GoalKind,
     // Id игроков — для ссылок на профиль; null у события без игрока.
     Guid? PlayerId,
-    Guid? RelatedPlayerId);
+    Guid? RelatedPlayerId,
+    int? ScoreValue);
 
 /// <summary>
 /// Страница матча. <see cref="Statistics"/> — командная статистика от статистика;
@@ -134,7 +135,8 @@ public sealed record PublicEventDto(
 public sealed record PublicMatchPageDto(
     PublicMatchDto Match,
     IReadOnlyList<PublicEventDto> Events,
-    MatchStatisticsDto? Statistics);
+    MatchStatisticsDto? Statistics,
+    BonusBallDto? BonusBall);
 
 /// <summary>
 /// Страница этапа. <see cref="StandingsGroups"/> заполнен у группового этапа (тогда

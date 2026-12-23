@@ -12,6 +12,74 @@ namespace Stathub.WebApi.IntegrationTests;
 public sealed class RosterCopyTests(StathubApiFactory factory)
 {
     [Fact]
+    public async Task TransfersAfterCopy_PublicTeamShowsRosterOfRequestedTournament()
+    {
+        var organizer = await factory.CreateOrganizerAsync();
+        var firstTournament = await organizer.CreateTournamentAsync();
+        var firstStage = await organizer.CreateStageAsync(firstTournament);
+        var teamId = await organizer.CreateTeamAsync();
+        var sourceId = await organizer.RegisterTeamAsync(firstStage, teamId);
+        var playerIds = new[] { await organizer.CreatePlayerAsync(), await organizer.CreatePlayerAsync() };
+        foreach (var playerId in playerIds)
+            await organizer.RegisterPlayerAsync(teamId, playerId);
+
+        var secondTournament = await (await organizer.Client.PostAsJsonAsync(
+            $"/leagues/{organizer.LeagueId}/tournaments",
+            new { name = "Cup 2", startDate = "2026-06-01" })).ReadIdAsync();
+        var secondStage = await organizer.CreateStageAsync(secondTournament);
+        var divisionId = organizer.GetDivisionId(secondStage);
+        (await organizer.Client.PostAsJsonAsync($"/divisions/{divisionId}/teams",
+            new { teamId, copyFromTournamentTeamId = sourceId })).EnsureSuccessStatusCode();
+        var otherTeam = await organizer.CreateTeamAsync();
+        await organizer.RegisterTeamAsync(secondStage, otherTeam);
+        foreach (var playerId in playerIds)
+            (await organizer.Client.PostAsJsonAsync($"/divisions/{divisionId}/transfers",
+                new { playerId, fromTeamId = teamId, toTeamId = otherTeam })).EnsureSuccessStatusCode();
+
+        (await organizer.Client.PostAsync($"/leagues/{organizer.LeagueId}/publish", null)).EnsureSuccessStatusCode();
+        using var client = factory.CreateClient();
+        var path = $"/public/teams/{teamId}";
+        foreach (var (query, stage, status) in new[]
+        {
+            ($"?stageId={firstStage}", firstStage, "Active"),
+            ($"?tournamentId={firstTournament}", firstStage, "Active"),
+            ($"?stageId={secondStage}", secondStage, "TransferredOut"),
+            ($"?tournamentId={secondTournament}", secondStage, "TransferredOut"),
+            ("", secondStage, "TransferredOut")
+        })
+        {
+            var page = await client.GetFromJsonAsync<JsonElement>(path + query);
+            Assert.Equal(stage, page.GetProperty("stage").GetProperty("id").GetGuid());
+            Assert.Equal(2, page.GetProperty("participations").GetArrayLength());
+            var players = page.GetProperty("players").EnumerateArray().ToList();
+            Assert.Equal(playerIds.Order(), players.Select(player => player.GetProperty("playerId").GetGuid()).Order());
+            Assert.All(players, player => Assert.Equal(status, player.GetProperty("status").GetString()));
+        }
+
+        var mismatched = await client.GetAsync($"{path}?stageId={secondStage}&tournamentId={firstTournament}");
+        Assert.Equal(HttpStatusCode.NotFound, mismatched.StatusCode);
+        var missing = await client.GetAsync($"{path}?tournamentId={Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task TeamInStandings_CanOpenSecondRoundStageBeforeFirstFixture()
+    {
+        var organizer = await factory.CreateOrganizerAsync();
+        var tournament = await organizer.CreateTournamentAsync();
+        var firstStage = await organizer.CreateStageAsync(tournament);
+        var secondStage = await organizer.CreateStageAsync(tournament);
+        var teamId = await organizer.CreateTeamAsync();
+        await organizer.RegisterTeamAsync(firstStage, teamId);
+        (await organizer.Client.PostAsync($"/leagues/{organizer.LeagueId}/publish", null)).EnsureSuccessStatusCode();
+
+        using var client = factory.CreateClient();
+        var page = await client.GetFromJsonAsync<JsonElement>($"/public/teams/{teamId}?stageId={secondStage}");
+        Assert.Equal(secondStage, page.GetProperty("stage").GetProperty("id").GetGuid());
+        Assert.Empty(page.GetProperty("matches").EnumerateArray());
+    }
+
+    [Fact]
     public async Task AddTeam_WithCopySource_CopiesActivePlayers_AndSkipsBusyOnes()
     {
         var organizer = await factory.CreateOrganizerAsync();

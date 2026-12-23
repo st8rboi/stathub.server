@@ -35,6 +35,67 @@ public sealed class MatchEventService(
         return BuildState(match, events);
     }
 
+    /// <summary>Исправление организатора: отмена оригинала и новая версия записываются вместе.</summary>
+    public async Task<MatchStateDto> EditEventAsync(
+        Guid matchId, Guid eventId, NewMatchEvent replacement, CancellationToken cancellationToken = default)
+    {
+        await using var writeScope = await eventRepository.BeginMatchWriteAsync(matchId, cancellationToken);
+        var match = await GetMatchOrThrowAsync(matchId, cancellationToken);
+        var existing = await eventRepository.GetByMatchIdAsync(matchId, cancellationToken);
+        var eventsById = existing.ToDictionary(item => item.Id);
+        if (!eventsById.TryGetValue(eventId, out var original))
+            throw new NotFoundException("Событие не найдено в протоколе матча.");
+
+        // Повтор уже принятой правки по UUID новой версии не создаёт ещё одну отмену.
+        if (eventsById.ContainsKey(replacement.Id) && replacement.Id != eventId &&
+            existing.Any(item => item.Type == MatchEventType.EventVoided && item.TargetEventId == eventId))
+            return BuildState(match, existing);
+
+        if ((await eventRepository.FindExistingIdsAsync([replacement.Id], cancellationToken)).Count > 0)
+            throw new ConflictException("Идентификатор события уже используется.");
+
+        var now = DateTime.UtcNow;
+        var cancellation = MatchEvent.Create(Guid.NewGuid(), matchId, MatchEventType.EventVoided,
+            null, null, null, eventId, "Исправлено организатором", now, existing.Max(item => item.SequenceNumber) + 1);
+        EnsureVoidTargetIsValid(cancellation, eventsById);
+        match.EnsureCanAccept(cancellation, organizerCorrection: true);
+
+        var corrected = CreateCorrection(matchId, original, replacement, existing, now);
+        if (corrected.IsLifecycle || corrected.Type == MatchEventType.EventVoided || corrected.TargetEventId != null)
+            throw new DomainException("При исправлении нельзя менять статус матча или отменять другое событие.");
+        if (original.Type == MatchEventType.BonusBallStarted || corrected.Type == MatchEventType.BonusBallStarted)
+            throw new DomainException("Запуск таймера бонусного мяча нельзя редактировать.");
+
+        match.EnsureCanAccept(corrected, organizerCorrection: true);
+        await MarkIneligiblePlayersAsync(match, corrected, cancellationToken);
+
+        List<MatchEvent> allEvents = [.. existing, cancellation, corrected];
+        match.RebuildScoreProjection(allEvents);
+        await eventRepository.AddRangeAsync([cancellation, corrected], cancellationToken);
+        await eventRepository.SaveChangesAsync(cancellationToken);
+        await writeScope.CommitAsync(cancellationToken);
+        return BuildState(match, allEvents);
+    }
+
+    private static MatchEvent CreateCorrection(
+        Guid matchId, MatchEvent original, NewMatchEvent replacement, IReadOnlyList<MatchEvent> existing, DateTime now)
+    {
+        // Часы и бонусный мяч воспроизводятся по SequenceNumber, затем по времени устройства.
+        // Без переноса сохраняем точную позицию, при переносе ставим правку после события
+        // на выбранной минуте, переводя время в шкалу часов его устройства.
+        var at = CorrectTime(replacement.ClientTimestampUtc, TimeSpan.Zero, now);
+        var anchor = at == original.EffectiveTimeUtc
+            ? original
+            : existing.Where(item => item.Type != MatchEventType.EventVoided && item.EffectiveTimeUtc <= at)
+                .OrderBy(item => item.EffectiveTimeUtc).ThenBy(item => item.SequenceNumber).LastOrDefault()
+                ?? throw new DomainException("Время события раньше начала протокола.");
+
+        return MatchEvent.Create(replacement.Id, matchId, replacement.Type, replacement.TeamId,
+            replacement.PlayerId, replacement.RelatedPlayerId, replacement.TargetEventId, replacement.Reason,
+            anchor.ClientTimestampUtc + (at - anchor.EffectiveTimeUtc), anchor.SequenceNumber, at,
+            replacement.ExpectedGoals, replacement.GoalKind);
+    }
+
     /// <summary>
     /// Принимает батч событий. Судья на поле не может отменить случившееся, поэтому батч не падает
     /// целиком: повторы отбрасываются, технически невозможные события возвращаются с причиной,

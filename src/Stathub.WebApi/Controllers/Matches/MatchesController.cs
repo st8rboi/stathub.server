@@ -186,6 +186,18 @@ public sealed class MatchesController(
         return NoContent();
     }
 
+    // В URL — исходное событие, в теле — новая версия с собственным клиентским UUID.
+    [HttpPut("{id:guid}/events/{eventId:guid}")]
+    [Authorize(Policy = AuthPolicies.Organizer)]
+    public async Task<ActionResult<MatchStateDto>> EditEvent(
+        Guid id, Guid eventId, AppendMatchEventRequest request, CancellationToken cancellationToken)
+    {
+        await matchAccessGuard.EnsureMatchAsync(id, cancellationToken);
+        var state = await matchEventService.EditEventAsync(id, eventId, ToNewEvent(request), cancellationToken);
+        await matchNotifier.PublishMatchChangedAsync(id, state.Match.StageId, cancellationToken);
+        return Ok(state);
+    }
+
     // Батч событий протокола, включая смену статуса матча. Идемпотентно по клиентскому UUID:
     // повторы из офлайн-очереди не создают дублей и возвращаются в duplicateEventIds.
     // Статистик тем же эндпоинтом отправляет удары, фолы и угловые — остальное ему отклоняется.

@@ -14,6 +14,114 @@ namespace Stathub.WebApi.IntegrationTests;
 public sealed class MatchIntegrityTests(StathubApiFactory factory)
 {
     [Fact]
+    public async Task EditFinishedMatch_KeepsPeriodAndHistory_AndAppliesOnlyOnce()
+    {
+        var scenario = await CreateScenarioAsync();
+        var start = DateTime.UtcNow.AddMinutes(-100);
+        var goal = Event("Goal", 2, start.AddMinutes(7), scenario.HomeTeamId);
+        await SendAsync(scenario, [
+            Event("MatchStarted", 1, start), goal,
+            Event("PeriodStarted", 3, start.AddMinutes(50)), Event("MatchFinished", 4, start.AddMinutes(95))
+        ]);
+
+        var path = $"/matches/{scenario.MatchId}/events/{goal.id}";
+        var correction = Event("Goal", 5, goal.clientTimestampUtc, scenario.AwayTeamId);
+        var client = scenario.Organizer.Client;
+        (await client.PutAsJsonAsync(path, correction)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(path, correction)).EnsureSuccessStatusCode();
+        var stale = await client.PutAsJsonAsync(path, correction with { id = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+
+        var state = await GetStateAsync(scenario);
+        var match = state.GetProperty("match");
+        Assert.Equal("Finished", match.GetProperty("status").GetString());
+        Assert.Equal(0, match.GetProperty("homeScore").GetInt32());
+        Assert.Equal(1, match.GetProperty("awayScore").GetInt32());
+        var events = state.GetProperty("events").EnumerateArray().ToList();
+        Assert.Equal(6, events.Count);
+        Assert.True(events.Single(item => item.GetProperty("id").GetGuid() == goal.id).GetProperty("isVoided").GetBoolean());
+        Assert.Contains(events.Take(3), item => item.GetProperty("id").GetGuid() == correction.id);
+        Assert.Equal("PeriodStarted", events[3].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task EditEvent_InvalidOrUnauthorized_LeavesOriginalIntact()
+    {
+        var scenario = await CreateScenarioAsync();
+        var start = DateTime.UtcNow.AddMinutes(-30);
+        var kickoff = Event("MatchStarted", 1, start);
+        var goal = Event("Goal", 2, start.AddMinutes(10), scenario.HomeTeamId);
+        await SendAsync(scenario, [kickoff, goal]);
+
+        var path = $"/matches/{scenario.MatchId}/events";
+        var client = scenario.Organizer.Client;
+        var referee = await scenario.Organizer.CreateStaffAsync("Referee", scenario.MatchId);
+        var correction = Event("Goal", 3, goal.clientTimestampUtc, scenario.AwayTeamId);
+        var forbidden = await referee.PutAsJsonAsync($"{path}/{goal.id}", correction);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var invalid = await client.PutAsJsonAsync($"{path}/{goal.id}", correction with { teamId = null });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var lifecycle = await client.PutAsJsonAsync($"{path}/{kickoff.id}", correction);
+        Assert.Equal(HttpStatusCode.BadRequest, lifecycle.StatusCode);
+        var finish = await client.PutAsJsonAsync($"{path}/{goal.id}", Event("MatchFinished", 3, DateTime.UtcNow));
+        Assert.Equal(HttpStatusCode.BadRequest, finish.StatusCode);
+
+        var state = await GetStateAsync(scenario);
+        Assert.Equal(2, state.GetProperty("events").GetArrayLength());
+        Assert.False(state.GetProperty("events")[1].GetProperty("isVoided").GetBoolean());
+        Assert.Equal(1, state.GetProperty("match").GetProperty("homeScore").GetInt32());
+    }
+
+    [Fact]
+    public async Task EditEvent_ChangingTime_RepositionsEventInEarlierPeriod()
+    {
+        var scenario = await CreateScenarioAsync();
+        var start = DateTime.UtcNow.AddMinutes(-80);
+        var card = Event("YellowCard", 4, start.AddMinutes(60), scenario.HomeTeamId);
+        await SendAsync(scenario, [
+            Event("MatchStarted", 1, start), Event("PeriodEnded", 2, start.AddMinutes(40)),
+            Event("PeriodStarted", 3, start.AddMinutes(50)), card
+        ]);
+        var correction = Event("RedCard", 5, start.AddMinutes(15), scenario.HomeTeamId);
+        var response = await scenario.Organizer.Client.PutAsJsonAsync(
+            $"/matches/{scenario.MatchId}/events/{card.id}", correction);
+        response.EnsureSuccessStatusCode();
+
+        var events = (await GetStateAsync(scenario)).GetProperty("events");
+        Assert.Equal("MatchStarted", events[0].GetProperty("type").GetString());
+        Assert.Equal("RedCard", events[1].GetProperty("type").GetString());
+        Assert.Equal("PeriodEnded", events[2].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task EditShot_RejectsInvalidXg_AndKeepsOnlyOneConcurrentCorrection()
+    {
+        var scenario = await CreateScenarioAsync();
+        var start = DateTime.UtcNow.AddMinutes(-20);
+        var shot = new
+        {
+            id = Guid.NewGuid(), type = "Shot", teamId = scenario.HomeTeamId, expectedGoals = 0.15m,
+            clientTimestampUtc = start.AddMinutes(5), sequenceNumber = 2L
+        };
+        await SendAsync(scenario, [Event("MatchStarted", 1, start), shot]);
+        var path = $"/matches/{scenario.MatchId}/events/{shot.id}";
+        var client = scenario.Organizer.Client;
+        var invalid = await client.PutAsJsonAsync(path, shot with { id = Guid.NewGuid(), expectedGoals = 2m });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var correction = shot with { id = Guid.NewGuid(), type = "ShotOnTarget", expectedGoals = 0.38m };
+        var responses = await Task.WhenAll(client.PutAsJsonAsync(path, correction),
+            client.PutAsJsonAsync(path, correction with { id = Guid.NewGuid() }));
+        Assert.Single(responses, response => response.IsSuccessStatusCode);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest);
+
+        var events = (await GetStateAsync(scenario)).GetProperty("events").EnumerateArray().ToList();
+        Assert.Equal(4, events.Count);
+        var updated = Assert.Single(events, item => item.GetProperty("type").GetString() == "ShotOnTarget");
+        Assert.Equal(0.38m, updated.GetProperty("expectedGoals").GetDecimal());
+    }
+
+    [Fact]
     public async Task ParallelBatches_KeepScoreInSyncWithProtocol()
     {
         var scenario = await CreateScenarioAsync();

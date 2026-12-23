@@ -246,6 +246,7 @@ public sealed class PublicReadService(
     public async Task<PublicTeamPageDto> GetTeamPageAsync(
         Guid teamId,
         Guid? stageId,
+        Guid? tournamentId,
         CancellationToken cancellationToken)
     {
         var team = await teamService.GetByIdAsync(teamId, cancellationToken);
@@ -271,6 +272,9 @@ public sealed class PublicReadService(
                 stageIds.Add(division.StageIds[0]);
         }
 
+        // Таблица может содержать команду ещё до первого матча на этом этапе.
+        // Для такой ссылки ниже проверим участие по строкам самой таблицы.
+        var fromStandings = stageId is { } linkedStage && stageIds.Add(linkedStage);
         var published = new Dictionary<Guid, bool>();
         var participations = new List<(StagePublicInfoDto Stage, DateTime LastActivityUtc)>();
 
@@ -278,6 +282,7 @@ public sealed class PublicReadService(
         {
             var stage = await stagePublicReader.GetAsync(id, cancellationToken);
             if (stage is null) continue;
+            if (fromStandings && id == stageId && !entriesByDivision.ContainsKey(stage.DivisionId)) continue;
             if (!await IsPublishedAsync(stage.TournamentId, published, cancellationToken)) continue;
 
             // Активность этапа — только начатые матчи: иначе заранее составленный плей-офф
@@ -305,14 +310,19 @@ public sealed class PublicReadService(
             .ThenBy(item => item.Stage.StageOrder)
             .ToList();
 
-        var selected = stageId is { } requestedStageId
-            ? participations.Select(item => item.Stage).FirstOrDefault(stage => stage.StageId == requestedStageId)
-              ?? throw new NotFoundException($"Команда не участвует в этапе '{requestedStageId}'.")
-            : participations[0].Stage;
+        // Из статистики известен только турнир. Берём самый свежий этап внутри него,
+        // сохраняя остальные участия для переключателя на странице команды.
+        var selected = participations.Select(item => item.Stage).FirstOrDefault(stage =>
+            (stageId is null || stage.StageId == stageId) &&
+            (tournamentId is null || stage.TournamentId == tournamentId))
+            ?? throw new NotFoundException("Команда не участвует в выбранном турнире или этапе.");
 
         var matches = matchesByStage.GetValueOrDefault(selected.StageId) ?? [];
         var teams = await GetTeamsAsync(CollectTeamIds(matches), cancellationToken);
         var standings = await standingsService.GetStageStandingsAsync(selected.StageId, cancellationToken);
+        if (fromStandings && !standings.Rows.Any(row => row.TeamId == teamId))
+            throw new NotFoundException("Команда не участвует в выбранном этапе.");
+
         // Состав и статистика — за весь дивизион: игрок один на круг и плей-офф.
         var players = await GetTeamPlayersAsync(
             teamId,

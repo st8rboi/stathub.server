@@ -62,15 +62,16 @@ public sealed class PublicController(PublicReadService publicReadService) : Cont
         Ok(await publicReadService.ListLiveAsync(cancellationToken));
 
     /// <summary>
-    /// Страница команды: участия в опубликованных этапах; матчи, таблица и состав —
-    /// по <paramref name="stageId"/> или, если он не указан, по самому свежему этапу.
+    /// Страница команды для выбранного этапа. Без <paramref name="stageId"/> открывается
+    /// самый свежий этап в указанном турнире или среди всех публичных участий.
     /// </summary>
     [HttpGet("teams/{id:guid}")]
     public async Task<ActionResult<PublicTeamPageDto>> GetTeam(
         Guid id,
         [FromQuery] Guid? stageId,
+        [FromQuery] Guid? tournamentId,
         CancellationToken cancellationToken) =>
-        Ok(await publicReadService.GetTeamPageAsync(id, stageId, cancellationToken));
+        Ok(await publicReadService.GetTeamPageAsync(id, stageId, tournamentId, cancellationToken));
 
     /// <summary>Профиль игрока: выступления за команды в опубликованных лигах со статистикой.</summary>
     [HttpGet("players/{id:guid}")]

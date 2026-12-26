@@ -57,6 +57,11 @@ public sealed class PublicController(PublicReadService publicReadService) : Cont
         CancellationToken cancellationToken) =>
         Ok(await publicReadService.GetMatchPageByNumberAsync(number, cancellationToken));
 
+    /// <summary>Оверлей по старой ссылке с UUID. Страница зрителя остаётся общедоступной.</summary>
+    [HttpGet("matches/{id:guid}/overlay")]
+    public async Task<ActionResult<PublicMatchPageDto>> GetOverlay(Guid id, CancellationToken cancellationToken) =>
+        Ok(await publicReadService.GetMatchPageAsync(id, cancellationToken, overlay: true));
+
     [HttpGet("live")]
     public async Task<ActionResult<IReadOnlyList<PublicMatchDto>>> GetLive(CancellationToken cancellationToken) =>
         Ok(await publicReadService.ListLiveAsync(cancellationToken));
@@ -106,7 +111,8 @@ public sealed class PublicController(PublicReadService publicReadService) : Cont
         [FromQuery] string? timeZone,
         CancellationToken cancellationToken)
     {
-        var statistics = await publicReadService.GetTournamentStatisticsAsync(id, divisionId, round, timeZone, cancellationToken);
+        var statistics = await publicReadService.GetTournamentStatisticsAsync(
+            id, divisionId, round, timeZone, cancellationToken, export: true);
         var (fileName, content) = StatisticsWorkbook.Build(statistics, DateTime.UtcNow);
 
         return File(content, StatisticsWorkbook.ContentType, fileName);

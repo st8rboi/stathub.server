@@ -35,6 +35,7 @@ public sealed class SubscriptionService(IBillingRepository repository, TimeProvi
         var limits = PlanLimits.For(latest?.EffectivePlan(now) ?? Plan.Start);
         return new SubscriptionDto(tenantId, latest?.Plan ?? Plan.Start, limits.Plan, latest?.ExpiresAtUtc,
             latest?.GraceEndsAtUtc, latest?.ExpiresAtUtc <= now && now < latest?.GraceEndsAtUtc,
-            limits.ActiveLeagueLimit, limits.CanManageFinance);
+            limits.ActiveLeagueLimit, limits.CanManageFinance,
+            limits.StaffLimit, limits.CanAppointAdmins, limits.CanExportStatistics, limits.CanUseMedia);
     }
 }

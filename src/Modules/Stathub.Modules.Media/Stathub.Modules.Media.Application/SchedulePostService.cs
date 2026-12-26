@@ -2,7 +2,12 @@ using Stathub.Shared.Exceptions;
 
 namespace Stathub.Modules.Media.Application;
 
-public sealed class SchedulePostService(ISchedulePostSource source)
+public interface IMediaAccess
+{
+    Task<bool> CanUseMediaAsync(CancellationToken cancellationToken);
+}
+
+public sealed class SchedulePostService(ISchedulePostSource source, IMediaAccess access)
 {
     public async Task<SchedulePostDto> GetAsync(
         Guid tournamentId,
@@ -12,6 +17,9 @@ public sealed class SchedulePostService(ISchedulePostSource source)
         int? roundNumber,
         CancellationToken cancellationToken)
     {
+        if (!await access.CanUseMediaAsync(cancellationToken))
+            throw new ForbiddenException("Медиа доступны на тарифе Premium.");
+
         if (from == DateOnly.MinValue || through == DateOnly.MaxValue || through < from)
             throw new DomainException("Укажите корректные даты начала и окончания тура.");
 

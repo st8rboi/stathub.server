@@ -4,7 +4,8 @@ namespace Stathub.Modules.Billing.Application;
 
 public sealed record SubscriptionDto(
     Guid TenantId, Plan AssignedPlan, Plan EffectivePlan, DateTime? ExpiresAtUtc,
-    DateTime? GraceEndsAtUtc, bool InGracePeriod, int? ActiveLeagueLimit, bool CanManageFinance);
+    DateTime? GraceEndsAtUtc, bool InGracePeriod, int? ActiveLeagueLimit, bool CanManageFinance,
+    int? StaffLimit, bool CanAppointAdmins, bool CanExportStatistics, bool CanUseMedia);
 
 public interface ISubscriptionAccess
 {

@@ -14,8 +14,28 @@ public sealed class AccountService(
     IUserRepository users,
     ITenantRepository tenants,
     IUserRoleAssignmentRepository assignments,
-    IPasswordHasher passwordHasher)
+    IPasswordHasher passwordHasher,
+    IStaffLimitProvider staffLimits)
 {
+    private static readonly UserRole[] StaffRoles = [UserRole.Admin, UserRole.Referee, UserRole.Statistician];
+
+    // Считаем людей, а не назначения на матчи. Смена тарифа не отменяет действующие роли.
+    private async Task EnsureStaffAccessAsync(
+        Guid tenantId, UserRole role, Guid userId, bool isOwner, CancellationToken cancellationToken)
+    {
+        if (!StaffRoles.Contains(role)) return;
+
+        var limits = await staffLimits.GetStaffLimitsAsync(tenantId, cancellationToken);
+        if (role == UserRole.Admin && !limits.CanAppointAdmins)
+            throw new ForbiddenException("Назначать администраторов можно на тарифах Pro и Premium.");
+
+        if (isOwner || limits.Limit is not { } limit) return;
+
+        var staff = await assignments.GetActiveUserIdsByRolesAsync(tenantId, StaffRoles, cancellationToken);
+        if (staff.Count >= limit && !staff.Contains(userId))
+            throw new ConflictException($"Достигнут лимит сотрудников ({limit}). Освободите место или смените тариф.");
+    }
+
     public async Task<User> CreateSuperAdminAsync(
         string login, string displayName, string password, string? email = null,
         CancellationToken cancellationToken = default)
@@ -95,11 +115,15 @@ public sealed class AccountService(
         var user = User.Create(login, displayName, passwordHasher.Hash(password), email);
         var assignment = UserRoleAssignment.Create(user.Id, tenantId, role, RoleScopeType.Tenant, grantedByUserId: grantedByUserId);
 
-        await users.AddAsync(user, cancellationToken);
-        await assignments.AddAsync(assignment, cancellationToken);
-        await users.SaveChangesAsync(cancellationToken);
+        return await assignments.WithStaffLockAsync(tenantId, async () =>
+        {
+            await EnsureStaffAccessAsync(tenantId, role, user.Id, false, cancellationToken);
+            await users.AddAsync(user, cancellationToken);
+            await assignments.AddAsync(assignment, cancellationToken);
+            await users.SaveChangesAsync(cancellationToken);
 
-        return new UserSummaryDto(user.Id, user.Login, user.DisplayName, user.Email, user.IsActive, role, user.CreatedAtUtc);
+            return new UserSummaryDto(user.Id, user.Login, user.DisplayName, user.Email, user.IsActive, role, user.CreatedAtUtc);
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<UserSummaryDto>> ListUsersAsync(
@@ -155,6 +179,14 @@ public sealed class AccountService(
             throw new DomainException(
                 "Роль на всю организацию задаётся при создании аккаунта. Назначить можно на матч, команду, лигу или турнир.");
 
+        return await assignments.WithStaffLockAsync(tenantId, () =>
+            GrantScopeAsync(tenantId, userId, role, scopeType, scopeId, grantedByUserId, cancellationToken), cancellationToken);
+    }
+
+    private async Task<AssignmentSummaryDto> GrantScopeAsync(
+        Guid tenantId, Guid userId, UserRole role, RoleScopeType scopeType, Guid? scopeId, Guid grantedByUserId,
+        CancellationToken cancellationToken)
+    {
         var userAssignments = await assignments.GetActiveByUserAsync(userId, cancellationToken);
         if (!userAssignments.Any(a => a.TenantId == tenantId))
             throw new DomainException("Пользователь не состоит в этой организации.");
@@ -171,6 +203,8 @@ public sealed class AccountService(
 
         if (assignment is null)
         {
+            var isOwner = userAssignments.Any(a => a.TenantId == tenantId && a.Role == UserRole.Organizer);
+            await EnsureStaffAccessAsync(tenantId, role, userId, isOwner, cancellationToken);
             assignment = UserRoleAssignment.Create(
                 userId,
                 tenantId,

@@ -204,6 +204,7 @@ public sealed class AccessControlTests(StathubApiFactory factory)
     public async Task Admin_CannotGrantTenantWideRole_ThroughAssignments()
     {
         var scenario = await CreateScenarioAsync();
+        await factory.EnableProAsync(scenario.Organizer);
         var admin = await scenario.Organizer.CreateStaffAsync("Admin");
         var adminId = await (await admin.GetAsync("/auth/me")).ReadStringAsync("id");
 

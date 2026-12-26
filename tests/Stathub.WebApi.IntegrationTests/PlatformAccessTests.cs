@@ -54,13 +54,13 @@ public sealed class PlatformAccessTests(StathubApiFactory factory)
         var pro = new { plan = "Pro", expiresAtUtc = DateTime.UtcNow.AddMonths(1) };
         Assert.Equal(HttpStatusCode.Forbidden, (await org.Client.PutAsJsonAsync(path, pro)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await org.Client.GetAsync("/platform/organizations")).StatusCode);
-        using var staff = await org.CreateStaffAsync("Admin");
-        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PutAsJsonAsync(path, pro)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync(
             $"/platform/organizations/{Guid.NewGuid()}/subscription", pro)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(path, new { plan = "Premium" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(path, new { })).StatusCode);
         (await admin.PutAsJsonAsync(path, pro)).EnsureSuccessStatusCode();
+        using var staff = await org.CreateStaffAsync("Admin");
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PutAsJsonAsync(path, pro)).StatusCode);
         var list = await admin.GetFromJsonAsync<JsonElement[]>("/platform/organizations");
         var entry = Assert.Single(list!, x => x.GetProperty("id").GetGuid() == tenantId);
         Assert.Equal("Pro", entry.GetProperty("subscription").GetProperty("effectivePlan").GetString());
@@ -80,6 +80,50 @@ public sealed class PlatformAccessTests(StathubApiFactory factory)
         Assert.Equal(new[] { "Start", "Premium", "Pro" }, history!.Select(x => x.GetProperty("plan").GetString()));
         var adminId = (await admin.GetFromJsonAsync<JsonElement>("/auth/me")).GetProperty("id").GetGuid();
         Assert.All(history!, item => Assert.Equal(adminId, item.GetProperty("changedByUserId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task StaffLimits_CountDistinctPeopleAndPreserveExistingAccess()
+    {
+        var org = await factory.CreateOrganizerAsync();
+        Task<HttpResponseMessage> CreateAsync(string role) => org.Client.PostAsJsonAsync("/accounts/users", new
+        {
+            login = $"test-{Guid.NewGuid():N}", displayName = role, password = StathubApiFactory.Password, role
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await CreateAsync("Admin")).StatusCode);
+        using var coach = await org.CreateStaffAsync("Coach");
+        using var referee = await org.CreateStaffAsync("Referee");
+        var attempts = await Task.WhenAll(CreateAsync("Statistician"), CreateAsync("Referee"));
+        Assert.Single(attempts, r => r.IsSuccessStatusCode);
+        Assert.Single(attempts, r => r.StatusCode == HttpStatusCode.Conflict);
+
+        var coachId = (await coach.GetFromJsonAsync<JsonElement>("/auth/me")).GetProperty("id").GetGuid();
+        var refereeId = (await referee.GetFromJsonAsync<JsonElement>("/auth/me")).GetProperty("id").GetGuid();
+        var tournament = await org.CreateTournamentAsync();
+        var stage = await org.CreateStageAsync(tournament);
+        var home = await org.CreateTeamAsync();
+        var away = await org.CreateTeamAsync();
+        await org.RegisterTeamAsync(stage, home);
+        await org.RegisterTeamAsync(stage, away);
+        var match = await org.CreateMatchAsync(stage, home, away);
+        Task<HttpResponseMessage> AssignAsync(Guid userId, string role) =>
+            org.Client.PostAsJsonAsync("/accounts/assignments", new { userId, role, scopeType = "Match", scopeId = match });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await AssignAsync(coachId, "Referee")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await AssignAsync(coachId, "Admin")).StatusCode);
+        (await AssignAsync(refereeId, "Referee")).EnsureSuccessStatusCode();
+
+        await factory.EnableProAsync(org);
+        using var assistant = await org.CreateStaffAsync("Admin");
+        (await AssignAsync(coachId, "Statistician")).EnsureSuccessStatusCode();
+        using var platform = await factory.CreateSuperAdminAsync();
+        (await platform.PutAsJsonAsync($"/platform/organizations/{await TenantAsync(org.Client)}/subscription",
+            new { plan = "Start" })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await CreateAsync("Referee")).StatusCode);
+        (await AssignAsync(coachId, "Statistician")).EnsureSuccessStatusCode();
+        (await AssignAsync(refereeId, "Statistician")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await assistant.GetAsync("/accounts/users")).StatusCode);
     }
 
     [Fact]

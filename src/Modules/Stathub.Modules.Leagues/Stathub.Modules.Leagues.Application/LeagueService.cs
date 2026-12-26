@@ -7,7 +7,8 @@ using Stathub.Shared.Exceptions;
 
 namespace Stathub.Modules.Leagues.Application;
 
-public sealed class LeagueService(ILeagueRepository repository, ITournamentRepository tournamentRepository)
+public sealed class LeagueService(
+    ILeagueRepository repository, ITournamentRepository tournamentRepository, ILeagueLimitProvider limits)
 {
     public async Task<Guid> CreateLeagueAsync(
         Guid organizerId,
@@ -21,14 +22,24 @@ public sealed class LeagueService(ILeagueRepository repository, ITournamentRepos
     {
         var league = League.Create(organizerId, name, slug, sport, city, region, dataSource);
 
-        if (await repository.GetBySlugAsync(league.Slug, cancellationToken) is not null)
-            throw new ConflictException($"Лига со slug '{league.Slug}' уже существует.");
+        await repository.WithCreationLockAsync(organizerId, async () =>
+        {
+            var limit = await limits.GetActiveLeagueLimitAsync(organizerId, cancellationToken);
+            if (limit.HasValue && await repository.CountActiveAsync(organizerId, cancellationToken) >= limit.Value)
+                throw new ConflictException($"Достигнут лимит активных лиг ({limit}). Архивируйте лигу или смените тариф.");
 
-        await repository.AddAsync(league, cancellationToken);
-        await repository.SaveChangesAsync(cancellationToken);
+            if (await repository.GetBySlugAsync(league.Slug, cancellationToken) is not null)
+                throw new ConflictException($"Лига со slug '{league.Slug}' уже существует.");
+
+            await repository.AddAsync(league, cancellationToken);
+            await repository.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
 
         return league.Id;
     }
+
+    public Task<int> CountActiveAsync(Guid organizerId, CancellationToken cancellationToken) =>
+        repository.CountActiveAsync(organizerId, cancellationToken);
 
     public async Task<LeagueDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         LeagueDto.From(await GetOrThrowAsync(id, cancellationToken));

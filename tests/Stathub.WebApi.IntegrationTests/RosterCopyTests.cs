@@ -84,6 +84,8 @@ public sealed class RosterCopyTests(StathubApiFactory factory)
     {
         var organizer = await factory.CreateOrganizerAsync();
 
+        await factory.EnableProAsync(organizer); // Два турнира в разных лигах.
+
         // Прошлый турнир: трое игроков, третий отзаявлен — его не копируем.
         var oldStageId = await organizer.CreateStageAsync(await organizer.CreateTournamentAsync());
         var oldDivisionId = organizer.GetDivisionId(oldStageId);

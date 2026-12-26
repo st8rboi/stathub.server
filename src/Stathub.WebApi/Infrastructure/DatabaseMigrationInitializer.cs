@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Stathub.Modules.Billing.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Stathub.Modules.Discipline.Infrastructure.Persistence;
 using Stathub.Modules.Finance.Infrastructure.Persistence;
@@ -18,6 +19,9 @@ public static class DatabaseMigrationInitializer
         CancellationToken cancellationToken = default)
     {
         await ApplyAsync<IdentityDbContext>(
+            serviceProvider, cancellationToken);
+
+        await ApplyAsync<BillingDbContext>(
             serviceProvider, cancellationToken);
 
         await ApplyAsync<TeamsDbContext>(

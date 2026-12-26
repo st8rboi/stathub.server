@@ -6,6 +6,11 @@ using Stathub.Shared.Exceptions;
 
 namespace Stathub.Modules.Finance.Application;
 
+public interface IFinanceAccess
+{
+    Task<bool> CanManageAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Взносы за матчи: тариф на турнир с переопределением на этап и начисления по каждой команде.
 /// Команда платит, организатор отмечает оплату — статус, дата, способ и комментарий хранятся
@@ -14,8 +19,15 @@ namespace Stathub.Modules.Finance.Application;
 public sealed class FeeService(
     IFeeSettingRepository settings,
     IMatchChargeRepository charges,
-    ITeamNameSource teamNames)
+    ITeamNameSource teamNames,
+    IFinanceAccess access)
 {
+    private async Task RequireWriteAccessAsync(CancellationToken cancellationToken)
+    {
+        if (!await access.CanManageAsync(cancellationToken))
+            throw new ForbiddenException("Финансовые операции доступны на тарифах Pro и Premium.");
+    }
+
     /// <summary>Тарифы турнира и этапа (если этап переопределяет сумму).</summary>
     public async Task<FeeSettingsDto> GetSettingsAsync(
         Guid tournamentId,
@@ -40,6 +52,7 @@ public sealed class FeeService(
         Guid? userId,
         CancellationToken cancellationToken = default)
     {
+        await RequireWriteAccessAsync(cancellationToken);
         await UpsertAsync(FeeScopeType.Tournament, tournamentId, amount, userId, cancellationToken);
     }
 
@@ -50,6 +63,7 @@ public sealed class FeeService(
         Guid? userId,
         CancellationToken cancellationToken = default)
     {
+        await RequireWriteAccessAsync(cancellationToken);
         if (amount is null)
         {
             var existing = await settings.GetAsync(FeeScopeType.Stage, stageId, cancellationToken);
@@ -77,6 +91,10 @@ public sealed class FeeService(
         Guid awayTeamId,
         CancellationToken cancellationToken = default)
     {
+        // После понижения тарифа создание матча остаётся доступным, старые взносы сохраняются.
+        if (!await access.CanManageAsync(cancellationToken))
+            return;
+
         if (await charges.AnyForMatchAsync(matchId, cancellationToken))
             return;
 
@@ -109,13 +127,16 @@ public sealed class FeeService(
         Guid awayTeamId,
         CancellationToken cancellationToken = default)
     {
-        foreach (var charge in await charges.ListByMatchAsync(matchId, cancellationToken))
-        {
-            var newTeamId = charge.Side == ChargeSide.Home ? homeTeamId : awayTeamId;
-            if (newTeamId != charge.TeamId && charge.Status == ChargeStatus.Paid)
-                throw new ConflictException(
-                    "Взнос по матчу уже оплачен прежней командой: заменить команду нельзя.");
-        }
+        var matchCharges = await charges.ListByMatchAsync(matchId, cancellationToken);
+        var affected = matchCharges.Where(charge =>
+            charge.TeamId != (charge.Side == ChargeSide.Home ? homeTeamId : awayTeamId)).ToList();
+        if (affected.Count == 0)
+            return;
+
+        await RequireWriteAccessAsync(cancellationToken);
+        if (affected.Any(charge => charge.Status == ChargeStatus.Paid))
+            throw new ConflictException(
+                "Взнос по матчу уже оплачен прежней командой: заменить команду нельзя.");
     }
 
     /// <summary>В матче заменили команды — неоплаченные начисления переходят к новым командам.</summary>
@@ -138,7 +159,12 @@ public sealed class FeeService(
     /// <summary>Проверка до удаления матча: оплаченные взносы удалять нельзя.</summary>
     public async Task EnsureMatchChargesRemovableAsync(Guid matchId, CancellationToken cancellationToken = default)
     {
-        foreach (var charge in await charges.ListByMatchAsync(matchId, cancellationToken))
+        var matchCharges = await charges.ListByMatchAsync(matchId, cancellationToken);
+        if (matchCharges.Count == 0)
+            return;
+
+        await RequireWriteAccessAsync(cancellationToken);
+        foreach (var charge in matchCharges)
             charge.EnsureCanRemove();
     }
 
@@ -165,6 +191,7 @@ public sealed class FeeService(
         AddManualChargeDto request,
         CancellationToken cancellationToken = default)
     {
+        await RequireWriteAccessAsync(cancellationToken);
         var charge = MatchCharge.CreateManual(
             tournamentId,
             request.StageId,
@@ -239,6 +266,7 @@ public sealed class FeeService(
         string? comment,
         CancellationToken cancellationToken = default)
     {
+        await RequireWriteAccessAsync(cancellationToken);
         var charge = await charges.GetByIdAsync(chargeId, cancellationToken)
             ?? throw new NotFoundException("Начисление не найдено.");
 
@@ -251,6 +279,7 @@ public sealed class FeeService(
         string? comment,
         CancellationToken cancellationToken = default)
     {
+        await RequireWriteAccessAsync(cancellationToken);
         var charge = await charges.GetByIdAsync(chargeId, cancellationToken)
             ?? throw new NotFoundException("Начисление не найдено.");
 

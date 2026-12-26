@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Stathub.Modules.Billing.Domain/Stathub.Modules.Billing.Domain.csproj" />
+  </ItemGroup>
+</Project>

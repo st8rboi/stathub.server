@@ -19,6 +19,8 @@ public interface IUserRepository
 
 public interface ITenantRepository
 {
+    Task<IReadOnlyList<Tenant>> ListAsync(CancellationToken cancellationToken);
+
     Task<Tenant?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<Tenant?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default);

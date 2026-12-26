@@ -16,7 +16,15 @@ namespace Stathub.Modules.Identity.Infrastructure.Services;
 /// </summary>
 internal sealed class JwtTokenIssuer(JwtOptions options) : ITokenIssuer
 {
-    public IssuedTokens Issue(User user, Tenant tenant, UserRole role)
+    public IssuedTokens Issue(User user, Tenant tenant, UserRole role) =>
+        Issue(user, [new("tenant_id", tenant.Id.ToString()), new("role", role.ToString())]);
+
+    public IssuedTokens IssuePlatform(User user) =>
+        user.IsSuperAdmin && user.IsActive
+            ? Issue(user, [new("platform_role", "SuperAdmin")])
+            : throw new InvalidOperationException("Нет полномочий суперадмина.");
+
+    private IssuedTokens Issue(User user, Claim[] accessClaims)
     {
         var now = DateTime.UtcNow;
         var accessExpiresAtUtc = now.AddMinutes(options.AccessTokenMinutes);
@@ -25,10 +33,9 @@ internal sealed class JwtTokenIssuer(JwtOptions options) : ITokenIssuer
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.UniqueName, user.Login),
-            new("tenant_id", tenant.Id.ToString()),
-            new("role", role.ToString()),
             new("name", user.DisplayName)
         };
+        claims.AddRange(accessClaims);
 
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Key)),

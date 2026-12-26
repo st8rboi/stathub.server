@@ -44,7 +44,7 @@ namespace Stathub.Modules.Identity.Infrastructure.Migrations
                     b.Property<DateTime?>("RotatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("TenantId")
+                    b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("TokenHash")
@@ -112,6 +112,9 @@ namespace Stathub.Modules.Identity.Infrastructure.Migrations
                         .HasColumnType("character varying(254)");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSuperAdmin")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime?>("LastLoginAtUtc")

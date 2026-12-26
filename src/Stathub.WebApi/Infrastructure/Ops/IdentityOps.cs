@@ -12,8 +12,11 @@ internal static class IdentityOps
 {
     private const string Command = "create-organizer";
 
+    private const string SuperAdminCommand = "create-superadmin";
+
     public static bool Matches(string[] args) =>
-        args.Length > 0 && string.Equals(args[0], Command, StringComparison.OrdinalIgnoreCase);
+        args.Length > 0 && (string.Equals(args[0], Command, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(args[0], SuperAdminCommand, StringComparison.OrdinalIgnoreCase));
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args)
     {
@@ -23,6 +26,14 @@ internal static class IdentityOps
         {
             using var scope = services.CreateScope();
             var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+
+            if (string.Equals(args[0], SuperAdminCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                var admin = await accounts.CreateSuperAdminAsync(
+                    Require(options, "login"), Require(options, "name"), ReadPassword(), options.GetValueOrDefault("email"));
+                Console.WriteLine($"Создан суперадмин {admin.Login} (id={admin.Id}).");
+                return 0;
+            }
 
             var (tenant, user) = await accounts.CreateTenantWithOwnerAsync(
                 tenantName: Require(options, "tenant"),
@@ -42,6 +53,30 @@ internal static class IdentityOps
         {
             Console.Error.WriteLine($"Ошибка: {exception.Message}");
             return 1;
+        }
+    }
+
+    // Пароль не попадает в аргументы процесса и историю командной строки.
+    private static string ReadPassword()
+    {
+        if (Console.IsInputRedirected)
+            return Console.ReadLine() ?? string.Empty;
+
+        Console.Write("Пароль суперадмина: ");
+        var password = new System.Text.StringBuilder();
+        while (true)
+        {
+            var key = Console.ReadKey(intercept: true);
+            if (key.Key == ConsoleKey.Enter)
+            {
+                Console.WriteLine();
+                return password.ToString();
+            }
+
+            if (key.Key == ConsoleKey.Backspace && password.Length > 0)
+                password.Length--;
+            else if (!char.IsControl(key.KeyChar))
+                password.Append(key.KeyChar);
         }
     }
 

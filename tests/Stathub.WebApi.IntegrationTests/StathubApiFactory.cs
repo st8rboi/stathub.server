@@ -68,6 +68,24 @@ public sealed class StathubApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.UseSetting("Auth:LoginIpLimitPerMinute", "100000");
     }
 
+    public async Task<HttpClient> CreateSuperAdminAsync()
+    {
+        var login = $"platform-{Guid.NewGuid():N}";
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AccountService>()
+            .CreateSuperAdminAsync(login, "Platform", Password);
+        return await LoginAsync(login);
+    }
+
+    public async Task EnableProAsync(TestOrganizer organizer)
+    {
+        using var admin = await CreateSuperAdminAsync();
+        var profile = await organizer.Client.GetFromJsonAsync<JsonElement>("/auth/me");
+        var tenantId = profile.GetProperty("tenantId").GetGuid();
+        (await admin.PutAsJsonAsync($"/platform/organizations/{tenantId}/subscription",
+            new { plan = "Pro", expiresAtUtc = DateTime.UtcNow.AddMonths(1) })).EnsureSuccessStatusCode();
+    }
+
     public async Task<TestOrganizer> CreateOrganizerAsync()
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];

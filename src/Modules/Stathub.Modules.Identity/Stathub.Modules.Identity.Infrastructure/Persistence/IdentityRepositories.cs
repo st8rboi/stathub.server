@@ -35,6 +35,9 @@ internal sealed class UserRepository(IdentityDbContext dbContext) : IUserReposit
 
 internal sealed class TenantRepository(IdentityDbContext dbContext) : ITenantRepository
 {
+    public async Task<IReadOnlyList<Tenant>> ListAsync(CancellationToken cancellationToken) =>
+        await dbContext.Tenants.AsNoTracking().OrderBy(t => t.Name).ThenBy(t => t.Id).ToListAsync(cancellationToken);
+
     public Task<Tenant?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Tenants.FirstOrDefaultAsync(tenant => tenant.Id == id, cancellationToken);
 

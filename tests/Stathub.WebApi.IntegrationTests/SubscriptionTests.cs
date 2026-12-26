@@ -11,6 +11,26 @@ public sealed class SubscriptionTests
     private static Subscription Assign(Plan plan, DateTime? end) =>
         Subscription.Assign(Guid.NewGuid(), plan, end, Guid.NewGuid(), Now);
 
+    [Theory]
+    [InlineData(Plan.Start, 2, false, false)]
+    [InlineData(Plan.Pro, 10, true, false)]
+    [InlineData(Plan.Premium, null, true, true)]
+    public void Limits_MatchPlan(Plan plan, int? staff, bool paid, bool media)
+    {
+        var limits = PlanLimits.For(plan);
+        Assert.Equal(staff, limits.StaffLimit);
+        Assert.Equal(paid, limits.CanAppointAdmins);
+        Assert.Equal(paid, limits.CanExportStatistics);
+        Assert.Equal(media, limits.CanUseMedia);
+        if (!paid) Assert.Empty(limits.Prices);
+        else
+        {
+            Assert.Equal(new[] { 1, 6, 12 }, limits.Prices.Select(p => p.Months));
+            Assert.Equal(plan == Plan.Pro ? new[] { 990, 4990, 9900 } : new[] { 2490, 12490, 24900 },
+                limits.Prices.Select(p => p.Rubles));
+        }
+    }
+
     [Fact]
     public void Start_IsPerpetualAndReadOnlyForFinance()
     {

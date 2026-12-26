@@ -1,4 +1,5 @@
 using Stathub.Modules.Identity.Domain.Entities;
+using Stathub.Modules.Identity.Domain.Enums;
 
 namespace Stathub.Modules.Identity.Application.Interfaces;
 
@@ -34,8 +35,20 @@ public interface ITenantRepository
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
+public sealed record StaffLimits(int? Limit, bool CanAppointAdmins);
+
+public interface IStaffLimitProvider
+{
+    Task<StaffLimits> GetStaffLimitsAsync(Guid tenantId, CancellationToken cancellationToken);
+}
+
 public interface IUserRoleAssignmentRepository
 {
+    Task<T> WithStaffLockAsync<T>(Guid tenantId, Func<Task<T>> action, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Guid>> GetActiveUserIdsByRolesAsync(
+        Guid tenantId, UserRole[] roles, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<UserRoleAssignment>> GetActiveByUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

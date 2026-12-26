@@ -117,6 +117,11 @@ public sealed class PublicStatisticsTests(StathubApiFactory factory)
         var secondRound = await anonymous.GetFromJsonAsync<JsonElement>($"{statisticsUrl}?round={secondRoundKey}&{timeZone}");
         Assert.Equal(secondScorer, Assert.Single(secondRound.GetProperty("rows").EnumerateArray()).GetProperty("playerId").GetGuid());
 
+        Assert.False(overall.GetProperty("canExportStatistics").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await anonymous.GetAsync($"{statisticsUrl}.xlsx?{filter}")).StatusCode);
+        await factory.EnableProAsync(organizer);
+        var after = await anonymous.GetFromJsonAsync<JsonElement>(statisticsUrl);
+        Assert.True(after.GetProperty("canExportStatistics").GetBoolean());
         using var file = await anonymous.GetAsync($"{statisticsUrl}.xlsx?{filter}");
         file.EnsureSuccessStatusCode();
         await using var stream = await file.Content.ReadAsStreamAsync();
@@ -189,6 +194,7 @@ public sealed class PublicStatisticsTests(StathubApiFactory factory)
     private async Task<(Guid TournamentId, int Scorers)> CreateScoringTournamentAsync()
     {
         var organizer = await factory.CreateOrganizerAsync();
+        await factory.EnableProAsync(organizer);
         var tournamentId = await organizer.CreateTournamentAsync();
         var stageId = await organizer.CreateStageAsync(tournamentId);
         var divisionId = organizer.GetDivisionId(stageId);

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Stathub.Modules.Identity.Application.Interfaces;
 using Stathub.Modules.Identity.Domain.Entities;
-using Stathub.Modules.Identity.Infrastructure.Persistence;
+using Stathub.Modules.Identity.Domain.Enums;
 
 namespace Stathub.Modules.Identity.Infrastructure.Persistence;
 
@@ -66,6 +66,28 @@ internal sealed class TenantRepository(IdentityDbContext dbContext) : ITenantRep
 
 internal sealed class UserRoleAssignmentRepository(IdentityDbContext dbContext) : IUserRoleAssignmentRepository
 {
+    public async Task<T> WithStaffLockAsync<T>(Guid tenantId, Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var key = $"identity:staff:{tenantId:N}";
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        var result = await action();
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveUserIdsByRolesAsync(
+        Guid tenantId, UserRole[] roles, CancellationToken cancellationToken)
+    {
+        var active = dbContext.UserRoleAssignments.Where(a => a.TenantId == tenantId && a.RevokedAtUtc == null);
+        return await dbContext.Users
+            .Where(u => u.IsActive && active.Any(a => a.UserId == u.Id && roles.Contains(a.Role))
+                && !active.Any(a => a.UserId == u.Id && a.Role == UserRole.Organizer))
+            .Select(u => u.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<UserRoleAssignment>> GetActiveByUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default) =>

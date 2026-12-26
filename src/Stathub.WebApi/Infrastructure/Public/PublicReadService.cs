@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Stathub.Modules.Billing.Application;
 using Stathub.Modules.Leagues.Application;
 using Stathub.Modules.Leagues.Application.Dtos;
 using Stathub.Modules.Leagues.Application.Interfaces;
@@ -40,7 +41,8 @@ public sealed class PublicReadService(
     ITournamentReader tournamentReader,
     IDivisionReader divisionReader,
     PlayerStatisticsService playerStatisticsService,
-    RosterService rosterService)
+    RosterService rosterService,
+    ISubscriptionAccess subscriptions)
 {
     public async Task<IReadOnlyList<PublicLeagueDto>> ListLeaguesAsync(
         string? query,
@@ -160,9 +162,17 @@ public sealed class PublicReadService(
 
     /// <summary>Страница матча по короткому номеру — так оверлей трансляции находит матч.</summary>
     public async Task<PublicMatchPageDto> GetMatchPageByNumberAsync(int number, CancellationToken cancellationToken) =>
-        await GetMatchPageAsync(await matchService.GetIdByNumberAsync(number, cancellationToken), cancellationToken);
+        await GetMatchPageAsync(await matchService.GetIdByNumberAsync(number, cancellationToken), cancellationToken, overlay: true);
 
-    public async Task<PublicMatchPageDto> GetMatchPageAsync(Guid matchId, CancellationToken cancellationToken)
+    // Для анонимной витрины важен тариф владельца лиги, даже если у зрителя есть своя подписка.
+    private async Task<SubscriptionDto> GetSubscriptionAsync(Guid leagueId, CancellationToken cancellationToken)
+    {
+        var league = await leagueService.GetByIdAsync(leagueId, cancellationToken);
+        return await subscriptions.GetAsync(league.OrganizerId, cancellationToken);
+    }
+
+    public async Task<PublicMatchPageDto> GetMatchPageAsync(
+        Guid matchId, CancellationToken cancellationToken, bool overlay = false)
     {
         var state = await matchEventService.GetStateAsync(matchId, cancellationToken);
         var stage = await stagePublicReader.GetAsync(state.Match.StageId, cancellationToken);
@@ -171,6 +181,8 @@ public sealed class PublicReadService(
             throw new NotFoundException($"Матч '{matchId}' не найден.");
 
         await EnsurePublishedAsync(stage.TournamentId, new Dictionary<Guid, bool>(), cancellationToken);
+        if (overlay && !(await GetSubscriptionAsync(stage.LeagueId, cancellationToken)).CanUseMedia)
+            throw new ForbiddenException("Оверлей трансляции доступен на тарифе Premium.");
 
         var teams = await GetTeamsAsync(
             [state.Match.HomeTeamId, state.Match.AwayTeamId],
@@ -678,7 +690,8 @@ public sealed class PublicReadService(
         Guid? divisionId,
         string? round,
         string? timeZone,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool export = false)
     {
         var info = await tournamentReader.GetPublicInfoAsync(tournamentId, cancellationToken)
             ?? throw new NotFoundException($"Турнир '{tournamentId}' не найден.");
@@ -686,6 +699,10 @@ public sealed class PublicReadService(
         // Черновики и архивные лиги не показываем: их турниры существуют, но публично скрыты.
         if (!info.IsPublished)
             throw new NotFoundException($"Турнир '{tournamentId}' не опубликован.");
+
+        var canExport = (await GetSubscriptionAsync(info.LeagueId, cancellationToken)).CanExportStatistics;
+        if (export && !canExport)
+            throw new ForbiddenException("Экспорт в Excel доступен на тарифах Pro и Premium.");
 
         var divisions = await divisionReader.ListByTournamentAsync(tournamentId, cancellationToken);
 
@@ -748,7 +765,8 @@ public sealed class PublicReadService(
                 .Select(division => new PublicDivisionRefDto(division.DivisionId, division.Name, division.Order))
                 .ToList(),
             rounds,
-            selectedRound);
+            selectedRound,
+            canExport);
     }
 
     private static IEnumerable<(PublicStatisticsRoundDto Round, List<Guid> MatchIds)> GroupStatisticsRounds(

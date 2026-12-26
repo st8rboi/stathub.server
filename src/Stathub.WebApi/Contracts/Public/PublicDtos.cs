@@ -210,7 +210,8 @@ public sealed record PublicTournamentStatisticsDto(
     Guid? DivisionId,
     IReadOnlyList<PublicDivisionRefDto> Divisions,
     IReadOnlyList<PublicStatisticsRoundDto> Rounds,
-    PublicStatisticsRoundDto? SelectedRound);
+    PublicStatisticsRoundDto? SelectedRound,
+    bool CanExportStatistics);
 
 public sealed record PublicStatisticsRoundDto(
     string Key,

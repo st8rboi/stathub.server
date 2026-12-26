@@ -13,6 +13,9 @@ using Stathub.Modules.Discipline.Application;
 using Stathub.Modules.Discipline.Infrastructure;
 using Stathub.Modules.Discipline.Infrastructure.Persistence;
 using Stathub.Modules.Matches.Application.Interfaces;
+using Stathub.Modules.Billing.Infrastructure;
+using Stathub.Modules.Finance.Application;
+using Stathub.Modules.Leagues.Application.Interfaces;
 using Stathub.Modules.Finance.Infrastructure;
 using Stathub.Modules.Identity.Application.Interfaces;
 using Stathub.Modules.Identity.Domain.Enums;
@@ -77,6 +80,9 @@ builder.Services.AddTeamsModule(builder.Configuration);
 builder.Services.AddMediaModule();
 builder.Services.AddRostersModule(builder.Configuration);
 builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddBillingModule(builder.Configuration);
+builder.Services.AddScoped<ILeagueLimitProvider, SubscriptionAccessAdapter>();
+builder.Services.AddScoped<IFinanceAccess, SubscriptionAccessAdapter>();
 builder.Services.AddFinanceModule(builder.Configuration);
 builder.Services.AddDisciplineModule(builder.Configuration);
 builder.Services.AddScoped<IPlayerEligibility, PlayerEligibilityAdapter>();
@@ -128,6 +134,10 @@ builder.Services
 
 builder.Services.AddAuthorization(options =>
 {
+    options.AddPolicy(AuthPolicies.SuperAdmin, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireClaim("platform_role", "SuperAdmin"));
+
     options.AddPolicy(AuthPolicies.TenantMember, policy => policy
         .RequireAuthenticatedUser()
         .RequireClaim("tenant_id"));

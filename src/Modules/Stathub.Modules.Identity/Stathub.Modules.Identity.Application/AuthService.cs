@@ -40,6 +40,15 @@ public sealed class AuthService(
         if (!user.IsActive)
             throw new DomainException("Аккаунт отключён.");
 
+        if (user.IsSuperAdmin)
+        {
+            if (tenantId is not null)
+                throw new DomainException("Суперадмин входит без организации.");
+
+            user.MarkLogin(DateTime.UtcNow);
+            return await IssuePlatformSessionAsync(user, cancellationToken);
+        }
+
         var memberships = await LoadMembershipsAsync(user.Id, cancellationToken);
         if (memberships.Count == 0)
             throw new DomainException("У аккаунта нет доступа ни к одной организации.");
@@ -82,6 +91,15 @@ public sealed class AuthService(
 
         if (!user.IsActive)
             throw new DomainException("Аккаунт отключён.");
+
+        if (stored.TenantId is null)
+        {
+            if (!user.IsSuperAdmin)
+                throw new DomainException("Доступ к платформе отозван.");
+
+            stored.Rotate(nowUtc);
+            return await IssuePlatformSessionAsync(user, cancellationToken);
+        }
 
         var memberships = await LoadMembershipsAsync(user.Id, cancellationToken);
         var membership = memberships.FirstOrDefault(m => m.TenantId == stored.TenantId)
@@ -147,6 +165,9 @@ public sealed class AuthService(
         var user = await users.GetByIdAsync(userId, cancellationToken)
             ?? throw new NotFoundException("Пользователь не найден.");
 
+        if (tenantId is null && user.IsSuperAdmin && user.IsActive)
+            return PlatformProfile(user);
+
         var memberships = await LoadMembershipsAsync(userId, cancellationToken);
         var primary = memberships.FirstOrDefault(m => m.TenantId == tenantId)
             ?? memberships.OrderBy(m => m.Role == UserRole.Organizer ? 0 : 1).FirstOrDefault()
@@ -165,9 +186,21 @@ public sealed class AuthService(
     public static string HashToken(string token) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
+    private static UserProfileDto PlatformProfile(User user) =>
+        new(user.Id, user.Login, user.DisplayName, user.Email, null, null, null, null, [], IsSuperAdmin: true);
+
+    private async Task<AuthResultDto> IssuePlatformSessionAsync(User user, CancellationToken cancellationToken)
+    {
+        var issued = tokenIssuer.IssuePlatform(user);
+        // Один IdentityDbContext сохраняет новую сессию вместе с ротацией предыдущего токена.
+        await StoreRefreshTokenAsync(user.Id, null, issued, cancellationToken);
+        return new AuthResultDto(issued.AccessToken, issued.AccessTokenExpiresAtUtc,
+            issued.RefreshToken, issued.RefreshTokenExpiresAtUtc, PlatformProfile(user));
+    }
+
     private async Task StoreRefreshTokenAsync(
         Guid userId,
-        Guid tenantId,
+        Guid? tenantId,
         IssuedTokens issued,
         CancellationToken cancellationToken)
     {

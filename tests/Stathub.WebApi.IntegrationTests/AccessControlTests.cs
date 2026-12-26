@@ -152,6 +152,7 @@ public sealed class AccessControlTests(StathubApiFactory factory)
         var scenario = await CreateScenarioAsync();
         var client = scenario.Organizer.Client;
 
+        await factory.EnableProAsync(scenario.Organizer);
         (await client.PutAsJsonAsync($"/finance/tournaments/{scenario.TournamentId}/fee", new { amount = 1000 }))
             .EnsureSuccessStatusCode();
 

@@ -31,6 +31,16 @@ public sealed class User : AggregateRoot
     /// <summary>Хеш пароля (BCrypt). Открытый пароль нигде не хранится.</summary>
     public string PasswordHash { get; private set; } = string.Empty;
 
+    // Полномочие платформы выдаётся только служебной командой, вне ролей организаций.
+    public bool IsSuperAdmin { get; private set; }
+
+    public static User CreateSuperAdmin(string login, string displayName, string passwordHash, string? email)
+    {
+        var user = Create(login, displayName, passwordHash, email);
+        user.IsSuperAdmin = true;
+        return user;
+    }
+
     public bool IsActive { get; private set; }
 
     public DateTime CreatedAtUtc { get; private set; }

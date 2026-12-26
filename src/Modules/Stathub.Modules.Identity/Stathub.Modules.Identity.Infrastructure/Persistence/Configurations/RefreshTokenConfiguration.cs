@@ -14,7 +14,7 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.Property(token => token.Id).ValueGeneratedNever();
 
         builder.Property(token => token.UserId).IsRequired();
-        builder.Property(token => token.TenantId).IsRequired();
+        builder.Property(token => token.TenantId).IsRequired(false);
         builder.Property(token => token.TokenHash).IsRequired().HasMaxLength(64);
         builder.Property(token => token.CreatedAtUtc).IsRequired();
         builder.Property(token => token.ExpiresAtUtc).IsRequired();

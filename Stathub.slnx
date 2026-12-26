@@ -46,6 +46,11 @@
     <Project Path="src/Modules/Stathub.Modules.Identity/Stathub.Modules.Identity.Application/Stathub.Modules.Identity.Application.csproj" />
     <Project Path="src/Modules/Stathub.Modules.Identity/Stathub.Modules.Identity.Infrastructure/Stathub.Modules.Identity.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Stathub.Modules.Billing/">
+    <Project Path="src/Modules/Stathub.Modules.Billing/Stathub.Modules.Billing.Domain/Stathub.Modules.Billing.Domain.csproj" />
+    <Project Path="src/Modules/Stathub.Modules.Billing/Stathub.Modules.Billing.Application/Stathub.Modules.Billing.Application.csproj" />
+    <Project Path="src/Modules/Stathub.Modules.Billing/Stathub.Modules.Billing.Infrastructure/Stathub.Modules.Billing.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Stathub.Modules.Finance/">
     <Project Path="src/Modules/Stathub.Modules.Finance/Stathub.Modules.Finance.csproj" />
     <Project Path="src/Modules/Stathub.Modules.Finance/Stathub.Modules.Finance.Domain/Stathub.Modules.Finance.Domain.csproj" />

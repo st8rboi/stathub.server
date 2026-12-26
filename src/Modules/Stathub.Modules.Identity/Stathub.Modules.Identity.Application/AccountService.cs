@@ -16,6 +16,30 @@ public sealed class AccountService(
     IUserRoleAssignmentRepository assignments,
     IPasswordHasher passwordHasher)
 {
+    public async Task<User> CreateSuperAdminAsync(
+        string login, string displayName, string password, string? email = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (await users.GetByLoginAsync(User.NormalizeLogin(login), cancellationToken) is not null)
+            throw new ConflictException("Логин уже занят.");
+
+        AuthService.EnsurePasswordStrength(password);
+        var user = User.CreateSuperAdmin(login, displayName, passwordHasher.Hash(password), email);
+        await users.AddAsync(user, cancellationToken);
+        await users.SaveChangesAsync(cancellationToken);
+        return user;
+    }
+
+    public async Task<IReadOnlyList<OrganizationDto>> ListOrganizationsAsync(CancellationToken cancellationToken) =>
+        (await tenants.ListAsync(cancellationToken))
+            .Select(t => new OrganizationDto(t.Id, t.Name, t.Slug, t.Status)).ToList();
+
+    public async Task EnsureOrganizationAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await tenants.GetByIdAsync(id, cancellationToken) is null)
+            throw new NotFoundException("Организация не найдена.");
+    }
+
     /// <summary>Ops-сценарий: новая организация и её владелец. Публичной регистрации нет.</summary>
     public async Task<(Tenant Tenant, User User)> CreateTenantWithOwnerAsync(
         string tenantName,

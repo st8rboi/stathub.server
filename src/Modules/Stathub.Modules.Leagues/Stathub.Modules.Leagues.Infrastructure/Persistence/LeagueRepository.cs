@@ -9,6 +9,21 @@ namespace Stathub.Modules.Leagues.Infrastructure.Persistence;
 
 internal sealed class LeagueRepository(LeaguesDbContext dbContext) : ILeagueRepository
 {
+    public async Task WithCreationLockAsync(Guid organizerId, Func<Task> create, CancellationToken cancellationToken)
+    {
+        // Блокировка до конца транзакции работает и между разными экземплярами API.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var key = $"leagues:create:{organizerId:N}";
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await create();
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public Task<int> CountActiveAsync(Guid organizerId, CancellationToken cancellationToken) =>
+        dbContext.Leagues.CountAsync(
+            l => l.OrganizerId == organizerId && l.Status != LeagueStatus.Archived, cancellationToken);
+
     // Получить лигу по Id
     public Task<League?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Leagues.FirstOrDefaultAsync(l => l.Id == id, cancellationToken); 

@@ -16,11 +16,14 @@ public sealed record UserProfileDto(
     string Login,
     string DisplayName,
     string? Email,
-    Guid TenantId,
-    string TenantName,
-    string TenantSlug,
-    UserRole Role,
-    IReadOnlyList<MembershipDto> Memberships);
+    Guid? TenantId,
+    string? TenantName,
+    string? TenantSlug,
+    UserRole? Role,
+    IReadOnlyList<MembershipDto> Memberships,
+    bool IsSuperAdmin = false);
+
+public sealed record OrganizationDto(Guid Id, string Name, string Slug, TenantStatus Status);
 
 /// <summary>Организация, в которой у пользователя есть назначение (для переключения тенанта).</summary>
 public sealed record MembershipDto(Guid TenantId, string TenantName, string TenantSlug, UserRole Role);

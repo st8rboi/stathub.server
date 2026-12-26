@@ -21,5 +21,7 @@ public sealed record IssuedTokens(
 /// <summary>Выпуск JWT. Реализация — Infrastructure (ключ и параметры приходят из конфигурации).</summary>
 public interface ITokenIssuer
 {
+    IssuedTokens IssuePlatform(User user);
+
     IssuedTokens Issue(User user, Tenant tenant, UserRole role);
 }

@@ -11,8 +11,8 @@ public sealed class RefreshToken : AggregateRoot
 {
     public Guid UserId { get; private set; }
 
-    /// <summary>Тенант, в котором выдан токен: сессия всегда работает в контексте одной организации.</summary>
-    public Guid TenantId { get; private set; }
+    /// <summary>Организация сессии. У суперадмина платформы отсутствует.</summary>
+    public Guid? TenantId { get; private set; }
 
     public string TokenHash { get; private set; } = string.Empty;
 
@@ -31,7 +31,7 @@ public sealed class RefreshToken : AggregateRoot
     {
     }
 
-    private RefreshToken(Guid id, Guid userId, Guid tenantId, string tokenHash, DateTime expiresAtUtc, string? device)
+    private RefreshToken(Guid id, Guid userId, Guid? tenantId, string tokenHash, DateTime expiresAtUtc, string? device)
     {
         Id = id;
         UserId = userId;
@@ -44,13 +44,13 @@ public sealed class RefreshToken : AggregateRoot
 
     public static RefreshToken Create(
         Guid userId,
-        Guid tenantId,
+        Guid? tenantId,
         string tokenHash,
         DateTime expiresAtUtc,
         string? device = null)
     {
         if (userId == Guid.Empty || tenantId == Guid.Empty)
-            throw new DomainException("Пользователь и организация обязательны.");
+            throw new DomainException("Некорректный пользователь или организация.");
         if (string.IsNullOrWhiteSpace(tokenHash))
             throw new DomainException("Хеш refresh-токена обязателен.");
         if (expiresAtUtc <= DateTime.UtcNow)

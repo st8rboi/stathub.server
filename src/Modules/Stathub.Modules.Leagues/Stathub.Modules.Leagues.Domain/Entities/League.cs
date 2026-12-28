@@ -126,6 +126,14 @@ public sealed class League : AggregateRoot
         Status = LeagueStatus.Published;
     }
 
+    public void Unpublish()
+    {
+        if (Status != LeagueStatus.Published)
+            throw new ConflictException("Снять с публикации можно только опубликованную лигу.");
+
+        Status = LeagueStatus.Draft;
+    }
+
     public void Archive()
     {
         if (Status == LeagueStatus.Archived)

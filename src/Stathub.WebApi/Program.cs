@@ -225,6 +225,13 @@ builder.Services.Configure<FormOptions>(options =>
 
 var app = builder.Build();
 
+// Разовый импорт работает только с уже развёрнутой схемой, включая режим проверки без записи.
+if (args.FirstOrDefault() == "lpchamp-draft")
+{
+    Environment.ExitCode = await LpchampDraftOps.RunAsync(app.Services, args);
+    return;
+}
+
 await DatabaseMigrationInitializer.ApplyMigrationsAsync(
     app.Services);
 

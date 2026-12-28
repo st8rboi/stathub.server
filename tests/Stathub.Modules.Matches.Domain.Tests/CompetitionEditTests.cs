@@ -26,6 +26,31 @@ public sealed class CompetitionEditTests
     }
 
     [Fact]
+    public void Unpublish_ReturnsToDraftAndAllowsRepublication()
+    {
+        var league = CreateLeague();
+        league.Publish();
+
+        league.Unpublish();
+        Assert.Equal(LeagueStatus.Draft, league.Status);
+
+        league.Publish();
+        Assert.Equal(LeagueStatus.Published, league.Status);
+    }
+
+    [Fact]
+    public void Unpublish_RejectsDraftAndArchivedLeague()
+    {
+        var league = CreateLeague();
+        Assert.Throws<ConflictException>(() => league.Unpublish());
+        Assert.Equal(LeagueStatus.Draft, league.Status);
+
+        league.Archive();
+        Assert.Throws<ConflictException>(() => league.Unpublish());
+        Assert.Equal(LeagueStatus.Archived, league.Status);
+    }
+
+    [Fact]
     public void LeagueUpdate_NormalizesFields()
     {
         var league = CreateLeague();

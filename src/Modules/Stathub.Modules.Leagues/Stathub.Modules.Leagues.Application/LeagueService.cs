@@ -159,6 +159,14 @@ public sealed class LeagueService(
         return logoUrl;
     }
 
+    public async Task UnpublishAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var league = await GetOrThrowAsync(id, cancellationToken);
+
+        league.Unpublish();
+        await repository.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task ArchiveAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var league = await GetOrThrowAsync(id, cancellationToken);

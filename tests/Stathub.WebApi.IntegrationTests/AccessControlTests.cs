@@ -10,6 +10,34 @@ namespace Stathub.WebApi.IntegrationTests;
 public sealed class AccessControlTests(StathubApiFactory factory)
 {
     [Fact]
+    public async Task Unpublish_OnlyOwnerCanHideLeagueAndRepublishSameMatch()
+    {
+        var scenario = await CreateScenarioAsync();
+        var owner = scenario.Organizer.Client;
+        var stranger = await factory.CreateOrganizerAsync();
+        using var visitor = factory.CreateClient();
+        var league = $"/leagues/{scenario.Organizer.LeagueId}";
+        var match = $"/public/matches/{scenario.MatchId}";
+        var slug = await (await owner.GetAsync(league)).ReadStringAsync("slug");
+        var page = $"/public/leagues/{slug}";
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"{league}/publish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scenario.Referee.PostAsync($"{league}/unpublish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.Client.PostAsync($"{league}/unpublish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(match)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"{league}/unpublish", null)).StatusCode);
+        Assert.Equal("Draft", await (await owner.GetAsync(league)).ReadStringAsync("status"));
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsync($"{league}/unpublish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(page)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(match)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"{league}/publish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(page)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(match)).StatusCode);
+    }
+
+    [Fact]
     public async Task Referee_CannotCreateMatch_EvenOnOwnStage()
     {
         var scenario = await CreateScenarioAsync();

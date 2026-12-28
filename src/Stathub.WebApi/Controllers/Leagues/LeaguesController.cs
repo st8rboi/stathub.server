@@ -91,6 +91,14 @@ public sealed class LeaguesController(
         return NoContent();
     }
 
+    [HttpPost("{id:guid}/unpublish")]
+    public async Task<IActionResult> UnpublishLeague(Guid id, CancellationToken cancellationToken)
+    {
+        await GetOwnedLeagueAsync(id, cancellationToken);
+        await leagueService.UnpublishAsync(id, cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("{id:guid}/archive")]
     public async Task<IActionResult> ArchiveLeague(Guid id, CancellationToken cancellationToken)
     {

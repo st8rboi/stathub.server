@@ -25,12 +25,13 @@ public sealed class TenantOwnershipGuard(
             throw new NotFoundException($"Лига '{leagueId}' не найдена.");
     }
 
-    public async Task EnsureTournamentAsync(Guid tournamentId, CancellationToken cancellationToken = default)
+    public async Task<Guid> EnsureTournamentAsync(Guid tournamentId, CancellationToken cancellationToken = default)
     {
         var tournament = await tournamentReader.GetAsync(tournamentId, cancellationToken)
             ?? throw new NotFoundException($"Турнир '{tournamentId}' не найден.");
 
         await EnsureLeagueAsync(tournament.LeagueId, cancellationToken);
+        return tournament.LeagueId;
     }
 
     /// <summary>Дивизион → турнир → лига: проверка владения для маршрутов `/divisions/{divisionId}/...`.</summary>

@@ -10,6 +10,7 @@ using Stathub.Modules.Matches.Application.Dtos;
 using Stathub.Modules.Matches.Domain.Entities;
 using Stathub.Modules.Matches.Domain.Enums;
 using Stathub.Modules.Matches.Domain.Services;
+using Stathub.Modules.Media.Application;
 using Stathub.Modules.Players.Application;
 using Stathub.Modules.Players.Application.Dtos;
 using Stathub.Modules.Rosters.Application;
@@ -42,6 +43,7 @@ public sealed class PublicReadService(
     IDivisionReader divisionReader,
     PlayerStatisticsService playerStatisticsService,
     RosterService rosterService,
+    MediaBackgroundService backgrounds,
     ISubscriptionAccess subscriptions)
 {
     public async Task<IReadOnlyList<PublicLeagueDto>> ListLeaguesAsync(
@@ -125,7 +127,8 @@ public sealed class PublicReadService(
                     .ToList()));
         }
 
-        return new PublicLeaguePageDto(ToPublicLeague(league), tournaments);
+        var headerUrl = await backgrounds.GetHeaderAsync(league.Id, cancellationToken);
+        return new PublicLeaguePageDto(ToPublicLeague(league), tournaments, headerUrl);
     }
 
     public async Task<PublicStagePageDto> GetStagePageAsync(Guid stageId, CancellationToken cancellationToken)

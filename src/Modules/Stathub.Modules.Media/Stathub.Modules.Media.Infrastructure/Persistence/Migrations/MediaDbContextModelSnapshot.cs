@@ -41,6 +41,27 @@ namespace Stathub.Modules.Media.Infrastructure.Persistence.Migrations
 
                     b.ToTable("media_broadcast_keys", (string)null);
                 });
+
+            modelBuilder.Entity("Stathub.Modules.Media.Infrastructure.Persistence.MediaBackground", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("Url")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("url");
+
+                    b.HasKey("Kind", "OwnerId");
+
+                    b.ToTable("media_backgrounds", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

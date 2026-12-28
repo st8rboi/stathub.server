@@ -20,6 +20,8 @@ public static class MediaModule
         if (configuration["DataProtection:KeysPath"] is { Length: > 0 } path)
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(path));
 
+        services.AddScoped<IBackgroundRepository, BackgroundRepository>();
+        services.AddScoped<MediaBackgroundService>();
         services.AddScoped<IBroadcastRepository, BroadcastRepository>();
         services.AddScoped<BroadcastService>();
         services.AddScoped<ISchedulePostSource, SchedulePostSource>();

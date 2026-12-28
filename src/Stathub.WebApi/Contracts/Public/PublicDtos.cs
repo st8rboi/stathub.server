@@ -44,7 +44,8 @@ public sealed record PublicTournamentDto(
 
 public sealed record PublicLeaguePageDto(
     PublicLeagueDto League,
-    IReadOnlyList<PublicTournamentDto> Tournaments);
+    IReadOnlyList<PublicTournamentDto> Tournaments,
+    string? HeaderUrl);
 
 public sealed record PublicStageDto(
     Guid Id,

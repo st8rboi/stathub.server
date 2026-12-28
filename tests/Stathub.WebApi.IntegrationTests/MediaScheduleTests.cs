@@ -9,6 +9,66 @@ namespace Stathub.WebApi.IntegrationTests;
 public sealed class MediaScheduleTests(StathubApiFactory factory)
 {
     [Fact]
+    public async Task Backgrounds_ShareOnlyTheLeagueHeader_AndRequireMediaAccess()
+    {
+        var owner = await factory.CreateOrganizerAsync();
+        var outsider = await factory.CreateOrganizerAsync();
+        var tournament = await owner.CreateTournamentAsync();
+        var root = $"/tournaments/{tournament}/media/backgrounds";
+        var header = $"{root}/header";
+        var schedule = $"{root}/schedule";
+        var league = $"/leagues/{owner.LeagueId}";
+        var slug = await (await owner.Client.GetAsync(league)).ReadStringAsync("slug");
+        var page = $"/public/leagues/{slug}";
+        using var visitor = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync(root)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Upload(owner.Client, header)).StatusCode);
+        using var admin = await factory.CreateSuperAdminAsync();
+        var profile = await owner.Client.GetFromJsonAsync<JsonElement>("/auth/me");
+        var subscription = $"/platform/organizations/{profile.GetProperty("tenantId").GetGuid()}/subscription";
+        (await admin.PutAsJsonAsync(subscription,
+            new { plan = "Premium", expiresAtUtc = DateTime.UtcNow.AddMonths(1) })).EnsureSuccessStatusCode();
+
+        var other = await (await owner.Client.PostAsJsonAsync($"{league}/tournaments", new
+        {
+            name = "Cup 2", startDate = "2026-06-01"
+        })).ReadIdAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.Client.GetAsync(root)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Upload(outsider.Client, header)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(owner.Client, schedule, new byte[24])).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(owner.Client, schedule, new byte[8 * 1024 * 1024 + 1])).StatusCode);
+
+        var postUrl = await (await Upload(owner.Client, schedule)).EnsureSuccessStatusCode().ReadStringAsync("url");
+        var headerUrl = await (await Upload(owner.Client, header)).EnsureSuccessStatusCode().ReadStringAsync("url");
+        Assert.NotEqual(postUrl, headerUrl);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.Client.DeleteAsync(header)).StatusCode);
+        var shared = await owner.Client.GetFromJsonAsync<JsonElement>($"/tournaments/{other}/media/backgrounds");
+        Assert.Equal(headerUrl, shared.GetProperty("headerUrl").GetString());
+        Assert.Null(shared.GetProperty("scheduleUrl").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(page)).StatusCode);
+        (await owner.Client.PostAsync($"{league}/publish", null)).EnsureSuccessStatusCode();
+        Assert.Equal(headerUrl, await (await visitor.GetAsync(page)).ReadStringAsync("headerUrl"));
+
+        var nextUrl = await (await Upload(owner.Client, header)).EnsureSuccessStatusCode().ReadStringAsync("url");
+        Assert.NotEqual(headerUrl, nextUrl);
+        Assert.Equal(nextUrl, await (await visitor.GetAsync(page)).ReadStringAsync("headerUrl"));
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Client.DeleteAsync(header)).StatusCode);
+        Assert.Null(await (await visitor.GetAsync(page)).ReadStringAsync("headerUrl"));
+        Assert.Equal(postUrl, await (await owner.Client.GetAsync(root)).ReadStringAsync("scheduleUrl"));
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Client.DeleteAsync(schedule)).StatusCode);
+        Assert.Null(await (await owner.Client.GetAsync(root)).ReadStringAsync("scheduleUrl"));
+
+        static async Task<HttpResponseMessage> Upload(HttpClient client, string path, byte[]? bytes = null)
+        {
+            var file = new ByteArrayContent(bytes ?? Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+            file.Headers.ContentType = new("image/png");
+            using var form = new MultipartFormDataContent { { file, "file", "background.png" } };
+            return await client.PostAsync(path, form);
+        }
+    }
+
+    [Fact]
     public async Task BroadcastKeys_ArePrivateAndScopedToTournamentAndMatch()
     {
         var owner = await factory.CreateOrganizerAsync();

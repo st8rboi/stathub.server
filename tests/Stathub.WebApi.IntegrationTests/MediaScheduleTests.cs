@@ -9,6 +9,67 @@ namespace Stathub.WebApi.IntegrationTests;
 public sealed class MediaScheduleTests(StathubApiFactory factory)
 {
     [Fact]
+    public async Task BroadcastKeys_ArePrivateAndScopedToTournamentAndMatch()
+    {
+        var owner = await factory.CreateOrganizerAsync();
+        var outsider = await factory.CreateOrganizerAsync();
+        var tournament = await owner.CreateTournamentAsync();
+        var stageId = await owner.CreateStageAsync(tournament);
+        var homeTeamId = await owner.CreateTeamAsync();
+        var awayTeamId = await owner.CreateTeamAsync();
+        await owner.RegisterTeamAsync(stageId, homeTeamId);
+        await owner.RegisterTeamAsync(stageId, awayTeamId);
+        var matchId = await (await owner.Client.PostAsJsonAsync("/matches", new
+        {
+            stageId, homeTeamId, awayTeamId, startTimeUtc = new DateTime(2026, 5, 9, 20, 0, 0, DateTimeKind.Utc)
+        })).ReadIdAsync();
+        var root = $"/tournaments/{tournament}/media/broadcasts";
+        var list = $"{root}?from=2026-05-09T19:00:00Z&before=2026-05-10T19:00:00Z";
+        var url = $"{root}/{matchId}/key";
+        var key = new { key = "test-prism-secret" };
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.Client.PutAsJsonAsync(url, key)).StatusCode);
+        using var admin = await factory.CreateSuperAdminAsync();
+        var profile = await owner.Client.GetFromJsonAsync<JsonElement>("/auth/me");
+        var subscription = $"/platform/organizations/{profile.GetProperty("tenantId").GetGuid()}/subscription";
+        (await admin.PutAsJsonAsync(subscription,
+            new { plan = "Premium", expiresAtUtc = DateTime.UtcNow.AddMonths(1) })).EnsureSuccessStatusCode();
+
+        var other = await owner.CreateTournamentAsync();
+        var wrongMatch = $"/tournaments/{other}/media/broadcasts/{matchId}/key";
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.Client.PutAsJsonAsync(wrongMatch, key)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Client.PutAsJsonAsync(url, new { key = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.Client.PutAsJsonAsync(url, new { key = "rtmp://host/live" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.Client.PutAsJsonAsync(url, key)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.Client.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.Client.DeleteAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.Client.PutAsJsonAsync(url, key)).StatusCode);
+        using var staff = await owner.CreateStaffAsync("Admin");
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PutAsJsonAsync(url, key)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.DeleteAsync(url)).StatusCode);
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
+
+        var matches = await owner.Client.GetFromJsonAsync<JsonElement>(list);
+        var row = Assert.Single(matches.EnumerateArray());
+        Assert.Equal(matchId, row.GetProperty("matchId").GetGuid());
+        Assert.True(row.GetProperty("hasKey").GetBoolean());
+        Assert.True(row.GetProperty("number").GetInt32() > 0);
+        Assert.DoesNotContain(key.key, row.GetRawText());
+        Assert.False(row.TryGetProperty("key", out _));
+        using var response = await owner.Client.GetAsync(url);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(key.key, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("key").GetString());
+
+        (await owner.Client.PutAsJsonAsync(url, new { key = " replacement " })).EnsureSuccessStatusCode();
+        Assert.Equal("replacement", (await owner.Client.GetFromJsonAsync<JsonElement>(url)).GetProperty("key").GetString());
+        (await owner.Client.DeleteAsync(url)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.Client.GetAsync(url)).StatusCode);
+        Assert.False((await owner.Client.GetFromJsonAsync<JsonElement>(list))[0].GetProperty("hasKey").GetBoolean());
+    }
+
+    [Fact]
     public async Task Schedule_UsesLocalDateAndOnlyOwnerCanReadIt()
     {
         var organizer = await factory.CreateOrganizerAsync();

@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Stathub.Modules.Identity.Domain.Enums;
 using Stathub.Modules.Media.Application;
+using Stathub.WebApi.Contracts.Media;
 using Stathub.WebApi.Infrastructure.Auth;
 
 namespace Stathub.WebApi.Controllers.Media;
@@ -11,8 +13,49 @@ namespace Stathub.WebApi.Controllers.Media;
 [Route("tournaments/{tournamentId:guid}/media")]
 public sealed class MediaController(
     TenantOwnershipGuard ownershipGuard,
+    BroadcastService broadcasts,
     SchedulePostService schedulePostService) : ControllerBase
 {
+    [Authorize(Roles = nameof(UserRole.Organizer))]
+    [HttpGet("broadcasts")]
+    public async Task<ActionResult<IReadOnlyList<BroadcastMatchDto>>> GetBroadcasts(
+        Guid tournamentId,
+        [FromQuery, Required] DateTimeOffset? from,
+        [FromQuery, Required] DateTimeOffset? before,
+        CancellationToken cancellationToken)
+    {
+        await ownershipGuard.EnsureTournamentAsync(tournamentId, cancellationToken);
+        return Ok(await broadcasts.ListAsync(tournamentId, from.GetValueOrDefault(), before.GetValueOrDefault(), cancellationToken));
+    }
+
+    [Authorize(Roles = nameof(UserRole.Organizer))]
+    [HttpGet("broadcasts/{matchId:guid}/key")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetBroadcastKey(Guid tournamentId, Guid matchId, CancellationToken cancellationToken)
+    {
+        await ownershipGuard.EnsureTournamentAsync(tournamentId, cancellationToken);
+        return Ok(new { key = await broadcasts.GetKeyAsync(tournamentId, matchId, cancellationToken) });
+    }
+
+    [Authorize(Roles = nameof(UserRole.Organizer))]
+    [HttpPut("broadcasts/{matchId:guid}/key")]
+    public async Task<IActionResult> SaveBroadcastKey(
+        Guid tournamentId, Guid matchId, SaveBroadcastKeyRequest request, CancellationToken cancellationToken)
+    {
+        await ownershipGuard.EnsureTournamentAsync(tournamentId, cancellationToken);
+        await broadcasts.SaveKeyAsync(tournamentId, matchId, request.Key, cancellationToken);
+        return NoContent();
+    }
+
+    [Authorize(Roles = nameof(UserRole.Organizer))]
+    [HttpDelete("broadcasts/{matchId:guid}/key")]
+    public async Task<IActionResult> DeleteBroadcastKey(Guid tournamentId, Guid matchId, CancellationToken cancellationToken)
+    {
+        await ownershipGuard.EnsureTournamentAsync(tournamentId, cancellationToken);
+        await broadcasts.DeleteKeyAsync(tournamentId, matchId, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("schedule")]
     public async Task<ActionResult<SchedulePostDto>> GetSchedule(
         Guid tournamentId,

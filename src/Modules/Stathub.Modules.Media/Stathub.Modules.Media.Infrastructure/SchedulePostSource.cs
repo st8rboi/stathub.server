@@ -12,6 +12,9 @@ internal sealed class SchedulePostSource(
     MatchService matchService,
     ITeamReader teamReader) : ISchedulePostSource
 {
+    public async Task<bool> IsTournamentMatchAsync(Guid tournamentId, Guid matchId, CancellationToken cancellationToken) =>
+        (await matchService.GetByIdAsync(matchId, cancellationToken)).TournamentId == tournamentId;
+
     public async Task<SchedulePostTournament> GetTournamentAsync(
         Guid tournamentId, CancellationToken cancellationToken)
     {
@@ -31,7 +34,7 @@ internal sealed class SchedulePostSource(
     {
         var matches = await matchService.ListTournamentScheduleAsync(tournamentId, fromUtc, beforeUtc, cancellationToken);
         return matches.Select(match => new SchedulePostFixture(
-            match.Id, match.DivisionId, match.HomeTeamId, match.AwayTeamId, match.ScheduledTimeUtc)).ToArray();
+            match.Id, match.Number, match.DivisionId, match.HomeTeamId, match.AwayTeamId, match.ScheduledTimeUtc)).ToArray();
     }
 
     public async Task<IReadOnlyDictionary<Guid, SchedulePostTeamDto>> GetTeamsAsync(

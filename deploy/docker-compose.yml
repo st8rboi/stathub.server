@@ -74,10 +74,12 @@ services:
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=stathub;Username=stathub;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
       Jwt__Key: ${JWT_KEY:?Задайте JWT_KEY в .env}
       ASPNETCORE_HTTP_PORTS: "8080"
+      DataProtection__KeysPath: /var/lib/stathub/keys
     volumes:
       - ./api/current:/app:ro
       # Логотипы и фото пишет приложение. Владелец каталога в томе — 1654 (для нового тома см. README.md).
       - uploads:/app/wwwroot/uploads
+      - protection:/var/lib/stathub/keys
     deploy:
       resources:
         limits:
@@ -150,3 +152,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  protection:

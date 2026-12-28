@@ -2,6 +2,8 @@ namespace Stathub.Modules.Media.Application;
 
 public interface ISchedulePostSource
 {
+    Task<bool> IsTournamentMatchAsync(Guid tournamentId, Guid matchId, CancellationToken cancellationToken);
+
     Task<SchedulePostTournament> GetTournamentAsync(Guid tournamentId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SchedulePostFixture>> GetFixturesAsync(
@@ -25,6 +27,7 @@ public sealed record SchedulePostDivision(Guid Id, string Name);
 
 public sealed record SchedulePostFixture(
     Guid Id,
+    int Number,
     Guid DivisionId,
     Guid HomeTeamId,
     Guid AwayTeamId,

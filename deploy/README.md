@@ -194,6 +194,20 @@ docker compose up -d --no-deps --force-recreate api
 Обновлять вместе с SDK в `global.json`: `docker pull mcr.microsoft.com/dotnet/aspnet:10.0`,
 взять digest из вывода (`Digest: sha256:...`) и прописать его в `docker-compose.yml`.
 
+### Хранение ключей вещания
+
+Для сохранения ключей вещания при пересоздании API используется отдельный том `protection`.
+До первого старта API с обновлённым compose назначьте владельца каталога и ограничьте доступ.
+
+```bash
+docker compose run --rm --no-deps --user root --entrypoint chown api 1654:1654 /var/lib/stathub/keys
+docker compose run --rm --no-deps --user root --entrypoint chmod api 700 /var/lib/stathub/keys
+```
+
+В томе лежат ключи ASP.NET Core Data Protection. Храните их резервную копию зашифрованной
+и отдельно от дампа PostgreSQL. При восстановлении верните том вместе с базой.
+При потере тома организаторам придётся ввести ключи вещания заново.
+
 ### Новый сервер: владелец тома с логотипами
 
 Существующий том `uploads` уже принадлежит пользователю приложения (1654). Для нового тома

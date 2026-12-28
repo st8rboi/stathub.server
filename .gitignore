@@ -61,3 +61,8 @@ nunit-*.xml
 output_directory/
 **/wwwroot/uploads/
 
+# Локальный импорт и проверка трансляций VK
+/tools/LpchampImport.cs
+/tools/LpchampWinter.py
+/tools/VkVideoProbe.cs
+/tools/VkVideoProbe.md

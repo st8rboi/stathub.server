@@ -6,6 +6,7 @@ using Stathub.Modules.Finance.Infrastructure.Persistence;
 using Stathub.Modules.Identity.Infrastructure.Persistence;
 using Stathub.Modules.Leagues.Infrastructure.Persistence;
 using Stathub.Modules.Matches.Infrastructure.Persistence;
+using Stathub.Modules.Media.Infrastructure.Persistence;
 using Stathub.Modules.Players.Infrastructure.Persistence;
 using Stathub.Modules.Rosters.Infrastructure.Persistence;
 using Stathub.Modules.Teams.Infrastructure.Persistence;
@@ -37,6 +38,9 @@ public static class DatabaseMigrationInitializer
             serviceProvider, cancellationToken);
 
         await ApplyAsync<MatchesDbContext>(
+            serviceProvider, cancellationToken);
+
+        await ApplyAsync<MediaDbContext>(
             serviceProvider, cancellationToken);
 
         await ApplyAsync<FinanceDbContext>(

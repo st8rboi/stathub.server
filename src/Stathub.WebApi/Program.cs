@@ -78,7 +78,7 @@ builder.Services.AddLeaguesModule(builder.Configuration);
 builder.Services.AddMatchesModule(builder.Configuration);
 builder.Services.AddPlayersModule(builder.Configuration);
 builder.Services.AddTeamsModule(builder.Configuration);
-builder.Services.AddMediaModule();
+builder.Services.AddMediaModule(builder.Configuration);
 builder.Services.AddRostersModule(builder.Configuration);
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddBillingModule(builder.Configuration);

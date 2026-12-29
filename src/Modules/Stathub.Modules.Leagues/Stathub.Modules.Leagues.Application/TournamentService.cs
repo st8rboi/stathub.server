@@ -142,6 +142,7 @@ public sealed class TournamentService(
         bool bonusGoalEnabled,
         int? qualifiersCount,
         int? eliminatedCount,
+        IReadOnlyList<TiebreakerCriterion>? tiebreakers = null,
         CancellationToken cancellationToken = default)
     {
         var tournament = await GetOrThrowAsync(leagueId, tournamentId, cancellationToken);
@@ -154,6 +155,14 @@ public sealed class TournamentService(
 
         var stage = tournament.UpdateStage(
             stageId, name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount, hasStartedMatches);
+        if (tiebreakers is not null)
+        {
+            if (tournament.Status is TournamentStatus.Completed or TournamentStatus.Cancelled)
+                throw new ConflictException("Нельзя менять приоритет показателей завершённого или отменённого турнира.");
+
+            stage.SetTiebreakers(tiebreakers);
+        }
+
         await repository.SaveChangesAsync(cancellationToken);
 
         // Не начатые матчи этапа хранят копию регламента — переносим в них новые правила.

@@ -147,6 +147,23 @@ public sealed class Stage : Entity
 
     internal void SetOrder(int order) => Order = order;
 
+    public void SetTiebreakers(IReadOnlyList<TiebreakerCriterion> criteria)
+    {
+        if (FormatType != StageFormatType.Round)
+            throw new DomainException("Приоритет показателей задаётся только для кругового этапа.");
+
+        if (criteria.Count != 3 || !criteria.Contains(TiebreakerCriterion.GoalDifference)
+            || !criteria.Contains(TiebreakerCriterion.HeadToHead) || !criteria.Contains(TiebreakerCriterion.GoalsScored))
+            throw new DomainException("Укажите разницу мячей, личные встречи и забитые мячи по одному разу.");
+
+        if (_tiebreakerRules.OrderBy(rule => rule.Priority).Select(rule => rule.Criterion).SequenceEqual(criteria))
+            return;
+
+        _tiebreakerRules.Clear();
+        for (var i = 0; i < criteria.Count; i++)
+            AddTiebreakerRule(i + 1, criteria[i]);
+    }
+
     public StageTiebreakerRule AddTiebreakerRule(int priority, TiebreakerCriterion criterion)
     {
         if (_tiebreakerRules.Any(r => r.Priority == priority))

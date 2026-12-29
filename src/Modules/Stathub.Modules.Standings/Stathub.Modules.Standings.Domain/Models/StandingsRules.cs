@@ -26,7 +26,7 @@ public sealed record StandingsRules(
         WinPoints: 3,
         DrawPoints: 1,
         LossPoints: 0,
-        Tiebreakers: [StandingsTiebreaker.GoalDifference, StandingsTiebreaker.GoalsScored]);
+        Tiebreakers: [StandingsTiebreaker.GoalDifference, StandingsTiebreaker.HeadToHead, StandingsTiebreaker.GoalsScored]);
 }
 
 /// <summary>Группа этапа: её команды попадают в таблицу ещё до первого матча.</summary>

@@ -31,6 +31,27 @@ public sealed class DivisionTests
         tournament.AddStage(divisionId, name, StageFormatType.Round, Points, Format, qualifiers);
 
     [Fact]
+    public void SetTiebreakers_ReplacesOrderAndRejectsInvalidLists()
+    {
+        var tournament = CreateTournament();
+        var stage = AddRound(tournament, tournament.Divisions.Single().Id);
+        const TiebreakerCriterion goals = TiebreakerCriterion.GoalsScored;
+        const TiebreakerCriterion difference = TiebreakerCriterion.GoalDifference;
+        const TiebreakerCriterion direct = TiebreakerCriterion.HeadToHead;
+        stage.SetTiebreakers([difference, direct, goals]);
+        stage.SetTiebreakers([goals, direct, difference]);
+
+        Assert.Throws<DomainException>(() => stage.SetTiebreakers([direct, direct, goals]));
+        Assert.Throws<DomainException>(() => stage.SetTiebreakers([direct, difference]));
+        Assert.Throws<DomainException>(() => stage.SetTiebreakers([direct, difference, TiebreakerCriterion.Points]));
+        Assert.Equal(new[] { goals, direct, difference },
+            stage.TiebreakerRules.OrderBy(rule => rule.Priority).Select(rule => rule.Criterion));
+
+        var playoff = tournament.AddStage(stage.DivisionId, "Кубок", StageFormatType.Playoff, Points, Format);
+        Assert.Throws<DomainException>(() => playoff.SetTiebreakers([goals, direct, difference]));
+    }
+
+    [Fact]
     public void Create_AddsDefaultDivision()
     {
         var tournament = CreateTournament();

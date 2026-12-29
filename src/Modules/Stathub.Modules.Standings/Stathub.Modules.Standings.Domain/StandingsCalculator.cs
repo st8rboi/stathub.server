@@ -102,9 +102,51 @@ public static class StandingsCalculator
             .Select(accumulator => accumulator.ToEntry())
             .ToList();
 
-        entries.Sort(new StandingsComparer(rules, matches));
+        var criteria = rules.Tiebreakers.Count == 0 ? StandingsRules.Default.Tiebreakers : rules.Tiebreakers;
+        return entries.GroupBy(row => row.Points)
+            .OrderByDescending(group => group.Key)
+            .SelectMany(group => Rank(group.ToList(), 0))
+            .ToList();
 
-        return entries;
+        IEnumerable<StandingsEntry> Rank(List<StandingsEntry> tied, int index)
+        {
+            if (tied.Count < 2)
+                return tied;
+            if (index == criteria.Count)
+                return tied.OrderBy(row => row.TeamId);
+
+            // Для трёх и более команд попарные сравнения могут дать цикл.
+            // Считаем очки и разницу в матчах всей оставшейся группы.
+            if (criteria[index] == StandingsTiebreaker.HeadToHead)
+            {
+                var direct = tied.ToDictionary(row => row.TeamId, _ => (Points: 0, Difference: 0));
+                foreach (var match in matches)
+                {
+                    if (!direct.TryGetValue(match.HomeTeamId, out var home)
+                        || !direct.TryGetValue(match.AwayTeamId, out var away))
+                        continue;
+
+                    var diff = match.HomeScore - match.AwayScore;
+                    direct[match.HomeTeamId] = (home.Points + PointsFor(match.HomeScore, match.AwayScore, rules),
+                        home.Difference + diff);
+                    direct[match.AwayTeamId] = (away.Points + PointsFor(match.AwayScore, match.HomeScore, rules),
+                        away.Difference - diff);
+                }
+
+                return tied.GroupBy(row => direct[row.TeamId])
+                    .OrderByDescending(group => group.Key)
+                    .SelectMany(group => Rank(group.ToList(), index + 1));
+            }
+
+            return tied.GroupBy(row => criteria[index] switch
+                {
+                    StandingsTiebreaker.GoalDifference => row.GoalDifference,
+                    StandingsTiebreaker.GoalsScored => row.GoalsFor,
+                    _ => throw new ArgumentOutOfRangeException(nameof(rules))
+                })
+                .OrderByDescending(group => group.Key)
+                .SelectMany(group => Rank(group.ToList(), index + 1));
+        }
     }
 
     private static int PointsFor(
@@ -171,121 +213,4 @@ public static class StandingsCalculator
             _points);
     }
 
-    /// <summary>
-    /// Сортировка:
-    /// 1. Очки.
-    /// 2. Разница мячей.
-    /// 3. Личные встречи.
-    /// 4. Забитые мячи.
-    /// 5. ID команды для детерминированного порядка.
-    /// </summary>
-    private sealed class StandingsComparer(
-        StandingsRules rules,
-        IReadOnlyCollection<StandingsMatch> matches)
-        : IComparer<StandingsEntry>
-    {
-        private static readonly StandingsTiebreaker[] DefaultTiebreakers =
-        [
-            StandingsTiebreaker.GoalDifference,
-            StandingsTiebreaker.HeadToHead,
-            StandingsTiebreaker.GoalsScored
-        ];
-
-        public int Compare(
-            StandingsEntry? left,
-            StandingsEntry? right)
-        {
-            if (ReferenceEquals(left, right))
-                return 0;
-
-            if (left is null)
-                return 1;
-
-            if (right is null)
-                return -1;
-
-            var byPoints = right.Points.CompareTo(left.Points);
-
-            if (byPoints != 0)
-                return byPoints;
-
-            foreach (var tiebreaker in DefaultTiebreakers)
-            {
-                var result = tiebreaker switch
-                {
-                    StandingsTiebreaker.GoalDifference =>
-                        right.GoalDifference.CompareTo(left.GoalDifference),
-
-                    StandingsTiebreaker.GoalsScored =>
-                        right.GoalsFor.CompareTo(left.GoalsFor),
-
-                    StandingsTiebreaker.HeadToHead =>
-                        CompareHeadToHead(left.TeamId, right.TeamId),
-
-                    _ => 0
-                };
-
-                if (result != 0)
-                    return result;
-            }
-
-            return left.TeamId.CompareTo(right.TeamId);
-        }
-
-        /// <summary>
-        /// Личные встречи:
-        /// сначала очки, затем разница мячей.
-        /// </summary>
-        private int CompareHeadToHead(
-            Guid leftTeamId,
-            Guid rightTeamId)
-        {
-            var leftPoints = 0;
-            var rightPoints = 0;
-            var leftDifference = 0;
-
-            foreach (var match in matches)
-            {
-                var isDirect =
-                    (match.HomeTeamId == leftTeamId &&
-                     match.AwayTeamId == rightTeamId) ||
-
-                    (match.HomeTeamId == rightTeamId &&
-                     match.AwayTeamId == leftTeamId);
-
-                if (!isDirect)
-                    continue;
-
-                var leftGoals = match.HomeTeamId == leftTeamId
-                    ? match.HomeScore
-                    : match.AwayScore;
-
-                var rightGoals = match.HomeTeamId == rightTeamId
-                    ? match.HomeScore
-                    : match.AwayScore;
-
-                leftDifference += leftGoals - rightGoals;
-
-                leftPoints += PointsFor(
-                    leftGoals,
-                    rightGoals,
-                    rules);
-
-                rightPoints += PointsFor(
-                    rightGoals,
-                    leftGoals,
-                    rules);
-            }
-
-            var byHeadToHeadPoints =
-                rightPoints.CompareTo(leftPoints);
-
-            if (byHeadToHeadPoints != 0)
-                return byHeadToHeadPoints;
-
-            var rightDifference = -leftDifference;
-
-            return rightDifference.CompareTo(leftDifference);
-        }
-    }
 }

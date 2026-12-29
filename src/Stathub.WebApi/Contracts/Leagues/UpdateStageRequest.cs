@@ -23,4 +23,5 @@ public sealed record UpdateStageRequest(
     bool PenaltyShootoutEnabled,
     int? QualifiersCount = null,
     bool BonusGoalEnabled = false,
-    int? EliminatedCount = null);
+    int? EliminatedCount = null,
+    IReadOnlyList<TiebreakerCriterion>? Tiebreakers = null);

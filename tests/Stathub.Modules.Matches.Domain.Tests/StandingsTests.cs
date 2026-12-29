@@ -107,6 +107,29 @@ public sealed class StandingsTests
     }
 
     [Fact]
+    public void Calculate_RespectsPriorityAndKeepsPointsFirst()
+    {
+        StandingsMatch[] matches = [new(Alpha, Gamma, 3, 0), new(Beta, Gamma, 5, 4)];
+        var byGoals = Classic with { Tiebreakers = [StandingsTiebreaker.GoalsScored, StandingsTiebreaker.GoalDifference] };
+        Assert.Equal(Alpha, StandingsCalculator.Calculate(matches, Classic with { Tiebreakers = [] })[0].TeamId);
+        Assert.Equal(Beta, StandingsCalculator.Calculate(matches, byGoals)[0].TeamId);
+        Assert.Equal(Gamma, StandingsCalculator.Calculate(matches, byGoals)[2].TeamId);
+    }
+
+    [Fact]
+    public void Calculate_HeadToHeadFirstUsesOnlyTiedTeams()
+    {
+        StandingsMatch[] matches = [new(Alpha, Gamma, 5, 0), new(Beta, Alpha, 1, 0)];
+        var direct = Classic with { Tiebreakers = [StandingsTiebreaker.HeadToHead, StandingsTiebreaker.GoalDifference] };
+        Assert.Equal(Alpha, StandingsCalculator.Calculate(matches, Classic)[0].TeamId);
+        Assert.Equal(Beta, StandingsCalculator.Calculate(matches, direct)[0].TeamId);
+
+        StandingsMatch[] cycle = [.. matches, new(Gamma, Beta, 2, 0)];
+        Assert.Equal(new[] { Alpha, Beta, Gamma },
+            StandingsCalculator.Calculate(cycle, direct).Select(row => row.TeamId));
+    }
+
+    [Fact]
     public void Calculate_ReturnsEmptyTableWithoutMatches()
     {
         var table = StandingsCalculator.Calculate([], Classic);

@@ -114,6 +114,7 @@ public sealed class TournamentsController(TournamentService tournamentService) :
             request.BonusGoalEnabled,
             request.QualifiersCount,
             request.EliminatedCount,
+            request.Tiebreakers,
             cancellationToken));
 
     /// <summary>Удаление этапа. 409 — в этапе есть матчи.</summary>

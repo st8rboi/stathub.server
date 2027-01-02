@@ -17,4 +17,8 @@ public sealed record RefereeMatchDto(
     int CurrentPeriod,
     int PeriodsCount,
     DateTime ScheduledTimeUtc,
-    DateTime? StartedAtUtc);
+    DateTime? StartedAtUtc,
+    string? HomeTeamLogoUrl,
+    string? AwayTeamLogoUrl,
+    string? LeagueLogoUrl,
+    Guid? LeagueId);

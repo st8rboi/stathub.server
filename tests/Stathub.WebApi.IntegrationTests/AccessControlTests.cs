@@ -21,6 +21,11 @@ public sealed class AccessControlTests(StathubApiFactory factory)
         {
             userId = id, role = "Referee", scopeType = "Match", scopeId = second.MatchId
         })).EnsureSuccessStatusCode();
+        var calendar = await first.Referee.GetFromJsonAsync<JsonElement[]>("/referee/matches");
+        Assert.Equal(2, calendar!.Length);
+        Assert.Contains(calendar, item => item.GetProperty("id").GetGuid() == second.MatchId
+            && !string.IsNullOrWhiteSpace(item.GetProperty("leagueName").GetString()));
+        (await first.Referee.GetAsync($"/matches/{second.MatchId}/state")).EnsureSuccessStatusCode();
         var career = await client.GetFromJsonAsync<JsonElement[]>($"/accounts/referees/{id}/career");
         Assert.Equal(2, career!.Length);
         Assert.All(career, league => Assert.Equal(1, league.GetProperty("count").GetInt32()));

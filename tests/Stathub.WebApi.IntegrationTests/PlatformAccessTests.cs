@@ -88,7 +88,7 @@ public sealed class PlatformAccessTests(StathubApiFactory factory)
         var org = await factory.CreateOrganizerAsync();
         Task<HttpResponseMessage> CreateAsync(string role) => org.Client.PostAsJsonAsync("/accounts/users", new
         {
-            login = $"test-{Guid.NewGuid():N}", displayName = role, password = StathubApiFactory.Password, role
+            login = $"test-{Guid.NewGuid():N}", displayName = role, confirmNamesake = true, password = StathubApiFactory.Password, role
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, (await CreateAsync("Admin")).StatusCode);

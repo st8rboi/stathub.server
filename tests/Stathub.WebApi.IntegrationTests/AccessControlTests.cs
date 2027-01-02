@@ -10,6 +10,51 @@ namespace Stathub.WebApi.IntegrationTests;
 public sealed class AccessControlTests(StathubApiFactory factory)
 {
     [Fact]
+    public async Task Career_ShowsAssignmentsAcrossLeagues()
+    {
+        var first = await CreateScenarioAsync();
+        var second = await CreateScenarioAsync();
+        var id = await (await first.Referee.GetAsync("/auth/me")).ReadStringAsync("id");
+        var client = second.Organizer.Client;
+        (await client.PostAsync($"/accounts/referees/{id}", null)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/accounts/assignments", new
+        {
+            userId = id, role = "Referee", scopeType = "Match", scopeId = second.MatchId
+        })).EnsureSuccessStatusCode();
+        var career = await client.GetFromJsonAsync<JsonElement[]>($"/accounts/referees/{id}/career");
+        Assert.Equal(2, career!.Length);
+        Assert.All(career, league => Assert.Equal(1, league.GetProperty("count").GetInt32()));
+    }
+
+    [Fact]
+    public async Task RefereeDirectory_ReusesAccountAndDetectsNamesakes()
+    {
+        var first = await factory.CreateOrganizerAsync();
+        var second = await factory.CreateOrganizerAsync();
+        var login = $"ref-{Guid.NewGuid():N}";
+        var password = StathubApiFactory.Password;
+        var id = await (await first.Client.PostAsJsonAsync("/accounts/users", new
+        {
+            login, password, role = "Referee", displayName = $"Семён {login}"
+        })).ReadIdAsync();
+        var duplicate = await second.Client.PostAsJsonAsync("/accounts/users", new
+        {
+            login = login + "b", password, role = "Referee", displayName = $"{login}   СЕМЕН"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var path = $"/accounts/referees/{id}";
+        Assert.Equal(HttpStatusCode.NoContent, (await second.Client.PostAsync(path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await second.Client.PostAsync(path, null)).StatusCode);
+        var rows = await second.Client.GetFromJsonAsync<JsonElement[]>("/accounts/referees");
+        var row = Assert.Single(rows!, r => r.GetProperty("id").GetGuid() == id);
+        Assert.True(row.GetProperty("member").GetBoolean());
+        Assert.Equal(2, row.GetProperty("organizations").GetArrayLength());
+        Assert.False(row.TryGetProperty("email", out _));
+        using var referee = await factory.LoginAsync(login);
+        Assert.Equal(HttpStatusCode.Forbidden, (await referee.GetAsync("/accounts/referees")).StatusCode);
+    }
+
+    [Fact]
     public async Task Unpublish_OnlyOwnerCanHideLeagueAndRepublishSameMatch()
     {
         var scenario = await CreateScenarioAsync();

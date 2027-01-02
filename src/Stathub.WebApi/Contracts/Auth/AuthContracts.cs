@@ -16,7 +16,8 @@ public sealed record CreateAccountRequest(
     string DisplayName,
     string Password,
     UserRole Role,
-    string? Email);
+    string? Email,
+    bool ConfirmNamesake = false);
 
 /// <summary>Назначение роли на конкретный объект: матч, команду, лигу или турнир.</summary>
 public sealed record AssignScopeRequest(

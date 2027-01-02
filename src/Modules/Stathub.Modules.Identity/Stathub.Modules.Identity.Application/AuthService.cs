@@ -57,7 +57,8 @@ public sealed class AuthService(
             ? memberships.FirstOrDefault(m => m.TenantId == requestedId)
               ?? throw new DomainException("Нет доступа к выбранной организации.")
             : memberships
-                .OrderBy(m => m.Role == UserRole.Organizer ? 0 : 1)
+                .OrderBy(m => m.Tenant.Status == TenantStatus.Active ? 0 : 1)
+                .ThenBy(m => m.Role == UserRole.Organizer ? 0 : 1)
                 .First();
 
         if (membership.Tenant.Status != TenantStatus.Active)

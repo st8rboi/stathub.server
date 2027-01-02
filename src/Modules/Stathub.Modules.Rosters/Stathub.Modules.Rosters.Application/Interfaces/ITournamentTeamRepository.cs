@@ -2,8 +2,12 @@ using Stathub.Modules.Rosters.Domain.Entities;
 
 namespace Stathub.Modules.Rosters.Application.Interfaces;
 
+public sealed record TransferRow(Guid Id, Guid TournamentId, Guid PlayerId, Guid FromTeamId, Guid? ToTeamId, DateOnly Date);
+
 public interface ITournamentTeamRepository
 {
+    Task<List<TransferRow>> ListTransfersAsync(CancellationToken cancellationToken);
+
     /// <summary>Заявка с составом (отслеживается EF: её меняют операции заявок).</summary>
     Task<TournamentTeam?> GetByIdAsync(Guid tournamentTeamId, CancellationToken cancellationToken = default);
 

@@ -25,6 +25,9 @@ public sealed class RosterService(
     IPlayerExistsProvider playerExists,
     IEnumerable<IRosterUsageSource> usageSources)
 {
+    public Task<List<TransferRow>> ListTransfersAsync(CancellationToken cancellationToken) =>
+        repository.ListTransfersAsync(cancellationToken);
+
     /// <summary>
     /// Заявка команды в дивизион. С <paramref name="copyFromTournamentTeamId"/> — сразу с составом
     /// из другой заявки этой же команды (см. <see cref="ListRosterSourcesAsync"/>): копируются

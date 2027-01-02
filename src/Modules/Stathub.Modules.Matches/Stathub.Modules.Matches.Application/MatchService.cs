@@ -22,6 +22,7 @@ public sealed class MatchService(
     /// <param name="stageId">Стадия (этап) турнира, из которой берутся правила</param>
     /// <param name="homeTeamId"></param>
     /// <param name="awayTeamId"></param>
+    /// <param name="roundNumber">Номер круга в шахматке.</param>
     /// <param name="scheduledTimeUtc"></param>
     /// <param name="cancellationToken"></param>
     /// <returns></returns>
@@ -30,7 +31,8 @@ public sealed class MatchService(
         Guid homeTeamId,
         Guid awayTeamId,
         DateTime scheduledTimeUtc,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? roundNumber = null)
     {
         var stageFormat = await matchFormatProvider.GetByStageIdAsync(stageId, cancellationToken);
 
@@ -49,7 +51,8 @@ public sealed class MatchService(
             awayTeamId,
             scheduledTimeUtc,
             matchFormat,
-            ResolveGroup(stageFormat, homeTeamId, awayTeamId));
+            ResolveGroup(stageFormat, homeTeamId, awayTeamId),
+            roundNumber);
 
         await repository.AddAsync(match, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);

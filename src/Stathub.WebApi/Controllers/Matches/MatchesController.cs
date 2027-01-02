@@ -53,7 +53,8 @@ public sealed class MatchesController(
             request.HomeTeamId,
             request.AwayTeamId,
             request.StartTimeUtc,
-            cancellationToken);
+            cancellationToken,
+            request.RoundNumber);
 
         // Взнос начисляется сразу по действующему тарифу этапа/турнира (0 — взносов нет).
         var created = await matchService.GetByIdAsync(match, cancellationToken);

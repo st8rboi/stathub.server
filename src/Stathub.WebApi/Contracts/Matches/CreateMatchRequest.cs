@@ -11,8 +11,10 @@ namespace Stathub.WebApi.Contracts.Matches;
 /// <param name="AwayTeamId"></param>
 /// <param name="StartTimeUtc"></param>
 
+/// <param name="RoundNumber">Номер круга в шахматке.</param>
 public sealed record CreateMatchRequest(
     Guid StageId,
     Guid HomeTeamId,
     Guid AwayTeamId,
-    DateTime StartTimeUtc);
+    DateTime StartTimeUtc,
+    int? RoundNumber = null);

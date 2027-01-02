@@ -144,7 +144,8 @@ public sealed class Tournament : AggregateRoot
         MatchFormatRule matchFormatRule,
         int? qualifiersCount,
         int? eliminatedCount,
-        bool stageHasStartedMatches)
+        bool stageHasStartedMatches,
+        int? roundsCount = null)
     {
         var stage = GetStage(stageId);
 
@@ -160,7 +161,7 @@ public sealed class Tournament : AggregateRoot
         }
 
         // Зоны выхода и вылета — пометки в таблице, а не правила матча: их можно менять всегда.
-        stage.Update(name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount);
+        stage.Update(name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount, roundsCount);
         return stage;
     }
 
@@ -232,7 +233,8 @@ public sealed class Tournament : AggregateRoot
         PointsRule pointsRule,
         MatchFormatRule matchFormatRule,
         int? qualifiersCount = null,
-        int? eliminatedCount = null)
+        int? eliminatedCount = null,
+        int? roundsCount = null)
     {
         if (Status != TournamentStatus.Scheduled)
             throw new ConflictException($"Стадия может быть добавлена только к турниру со статусом {TournamentStatus.Scheduled}.");
@@ -241,7 +243,7 @@ public sealed class Tournament : AggregateRoot
 
         var order = _stages.Count(s => s.DivisionId == division.Id) + 1;
         var stage = Stage.Create(
-            Id, division.Id, order, name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount);
+            Id, division.Id, order, name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount, roundsCount);
         _stages.Add(stage);
         return stage;
     }

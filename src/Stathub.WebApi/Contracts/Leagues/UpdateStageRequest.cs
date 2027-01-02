@@ -24,4 +24,5 @@ public sealed record UpdateStageRequest(
     int? QualifiersCount = null,
     bool BonusGoalEnabled = false,
     int? EliminatedCount = null,
-    IReadOnlyList<TiebreakerCriterion>? Tiebreakers = null);
+    IReadOnlyList<TiebreakerCriterion>? Tiebreakers = null,
+    int? RoundsCount = null);

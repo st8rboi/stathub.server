@@ -35,6 +35,7 @@ public sealed class Stage : Entity
     /// <c>null</c> — зоны вылета нет.
     /// </summary>
     public int? EliminatedCount { get; private set; }
+    public int? RoundsCount { get; private set; }
 
     public IReadOnlyCollection<StageTiebreakerRule> TiebreakerRules => _tiebreakerRules.AsReadOnly();
     public IReadOnlyCollection<StageGroup> Groups => _groups.AsReadOnly();
@@ -53,13 +54,15 @@ public sealed class Stage : Entity
         PointsRule pointsRule,
         MatchFormatRule matchFormatRule,
         int? qualifiersCount,
-        int? eliminatedCount)
+        int? eliminatedCount,
+        int? roundsCount = null)
     {
         Id = id;
         TournamentId = tournamentId;
         DivisionId = divisionId;
         Order = order;
         Name = name;
+        RoundsCount = ResolveRounds(formatType, roundsCount);
         FormatType = formatType;
         PointsRule = pointsRule;
         MatchFormatRule = matchFormatRule;
@@ -76,7 +79,8 @@ public sealed class Stage : Entity
         PointsRule pointsRule,
         MatchFormatRule matchFormatRule,
         int? qualifiersCount = null,
-        int? eliminatedCount = null)
+        int? eliminatedCount = null,
+        int? roundsCount = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("Stage name обязательное поле.");
@@ -99,7 +103,8 @@ public sealed class Stage : Entity
             pointsRule,
             matchFormatRule,
             qualifiersCount,
-            eliminatedCount);
+            eliminatedCount,
+            roundsCount);
     }
 
     internal bool HasDifferentRules(
@@ -115,7 +120,8 @@ public sealed class Stage : Entity
         PointsRule pointsRule,
         MatchFormatRule matchFormatRule,
         int? qualifiersCount,
-        int? eliminatedCount)
+        int? eliminatedCount,
+        int? roundsCount = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("Название этапа обязательное поле.");
@@ -131,6 +137,7 @@ public sealed class Stage : Entity
         if (formatType != StageFormatType.Round && _groups.Count > 0)
             throw new DomainException("У этапа есть группы: сначала удалите их, затем меняйте формат на плей-офф.");
 
+        RoundsCount = ResolveRounds(formatType, roundsCount ?? RoundsCount);
         Name = name.Trim();
         FormatType = formatType;
         QualifiersCount = qualifiersCount;
@@ -241,6 +248,15 @@ public sealed class Stage : Entity
 
         if (teamIds.Any(taken.Contains))
             throw new ConflictException("Команда уже состоит в другой группе этого этапа.");
+    }
+
+    private static int? ResolveRounds(StageFormatType formatType, int? count)
+    {
+        if (formatType != StageFormatType.Round)
+            return null;
+        if (count is <= 0)
+            throw new DomainException("Количество кругов должно быть положительным.");
+        return count ?? 1;
     }
 
     /// <summary>Зона таблицы (выход дальше или вылет): только у кругового этапа и только положительная.</summary>

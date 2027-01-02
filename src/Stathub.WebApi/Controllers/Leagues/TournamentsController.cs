@@ -68,7 +68,8 @@ public sealed class TournamentsController(TournamentService tournamentService) :
             request.BonusGoalEnabled,
             request.QualifiersCount,
             request.EliminatedCount,
-            cancellationToken);
+            cancellationToken,
+            request.RoundsCount);
 
         return Created($"leagues/{leagueId}/tournaments/{tournamentId}/stages/{stageId}", new { id = stageId });
     }
@@ -115,7 +116,8 @@ public sealed class TournamentsController(TournamentService tournamentService) :
             request.QualifiersCount,
             request.EliminatedCount,
             request.Tiebreakers,
-            cancellationToken));
+            cancellationToken,
+            request.RoundsCount));
 
     /// <summary>Удаление этапа. 409 — в этапе есть матчи.</summary>
     [HttpDelete("{tournamentId:guid}/stages/{stageId:guid}")]

@@ -65,7 +65,8 @@ public sealed class TournamentService(
         bool bonusGoalEnabled,
         int? qualifiersCount,
         int? eliminatedCount,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? roundsCount = null)
     {
         var tournament = await GetOrThrowAsync(leagueId, tournamentId, cancellationToken);
 
@@ -80,7 +81,7 @@ public sealed class TournamentService(
             pointsRule,
             matchFormatRule,
             qualifiersCount,
-            eliminatedCount);
+            eliminatedCount, roundsCount);
         await repository.SaveChangesAsync(cancellationToken);
 
         return stage.Id;
@@ -143,7 +144,8 @@ public sealed class TournamentService(
         int? qualifiersCount,
         int? eliminatedCount,
         IReadOnlyList<TiebreakerCriterion>? tiebreakers = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? roundsCount = null)
     {
         var tournament = await GetOrThrowAsync(leagueId, tournamentId, cancellationToken);
 
@@ -154,7 +156,7 @@ public sealed class TournamentService(
         var hasStartedMatches = await StageHasStartedMatchesAsync(stageId, cancellationToken);
 
         var stage = tournament.UpdateStage(
-            stageId, name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount, hasStartedMatches);
+            stageId, name, formatType, pointsRule, matchFormatRule, qualifiersCount, eliminatedCount, hasStartedMatches, roundsCount);
         if (tiebreakers is not null)
         {
             if (tournament.Status is TournamentStatus.Completed or TournamentStatus.Cancelled)

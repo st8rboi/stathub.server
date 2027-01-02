@@ -26,4 +26,5 @@ public sealed record AddStageRequest(
     Guid? DivisionId = null,
     int? QualifiersCount = null,
     bool BonusGoalEnabled = false,
-    int? EliminatedCount = null);
+    int? EliminatedCount = null,
+    int? RoundsCount = null);

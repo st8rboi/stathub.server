@@ -88,6 +88,9 @@ namespace Stathub.Modules.Matches.Infrastructure.Migrations
                     b.Property<int>("PeriodsCount")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("RoundNumber")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("ScheduledTimeUtc")
                         .HasColumnType("timestamp with time zone");
 

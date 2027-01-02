@@ -99,6 +99,7 @@ public sealed record StageDto(
     bool BonusGoalEnabled,
     int? QualifiersCount,
     int? EliminatedCount,
+    int? RoundsCount,
     IReadOnlyList<StageGroupDto> Groups,
     IReadOnlyList<TiebreakerCriterion> Tiebreakers)
 {
@@ -118,6 +119,7 @@ public sealed record StageDto(
         stage.MatchFormatRule.BonusGoalEnabled,
         stage.QualifiersCount,
         stage.EliminatedCount,
+        stage.RoundsCount,
         stage.Groups.OrderBy(group => group.Order).Select(StageGroupDto.From).ToList(),
         stage.TiebreakerRules.OrderBy(rule => rule.Priority).Select(rule => rule.Criterion)
             .Where(criterion => criterion != TiebreakerCriterion.Points).ToList());

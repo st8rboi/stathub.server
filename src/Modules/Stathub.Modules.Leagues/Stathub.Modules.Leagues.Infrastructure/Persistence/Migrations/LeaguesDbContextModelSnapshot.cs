@@ -110,6 +110,9 @@ namespace Stathub.Modules.Leagues.Infrastructure.Persistence.Migrations
                     b.Property<int?>("EliminatedCount")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("RoundsCount")
+                        .HasColumnType("integer");
+
                     b.Property<int>("FormatType")
                         .HasColumnType("integer");
 

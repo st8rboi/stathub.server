@@ -17,6 +17,7 @@ public sealed class Match : AggregateRoot
     public Guid StageId { get; private set; } // Стадия (этап) турнира
     public Guid TournamentId { get; private set; } // Турнир (сезон) этапа — контекст заявок и составов
     public Guid DivisionId { get; private set; } // Дивизион этапа — граница заявок и статистики игроков
+    public int? RoundNumber { get; private set; }
     public Guid? GroupId { get; private set; } // Группа кругового этапа; null — этап без групп
     public Guid HomeTeamId { get; private set; } // Первая команда
     public Guid AwayTeamId { get; private set; } // Вторая команда
@@ -94,7 +95,8 @@ public sealed class Match : AggregateRoot
         Guid awayTeamId,
         DateTime scheduledTimeUtc,
         MatchFormat format,
-        Guid? groupId = null)
+        Guid? groupId = null,
+        int? roundNumber = null)
     {
         if (stageId == Guid.Empty)
             throw new DomainException("StageId обязательное поле.");
@@ -115,6 +117,9 @@ public sealed class Match : AggregateRoot
         if (format is null)
             throw new DomainException("Регламент матча обязателен.");
 
+        if (roundNumber is <= 0)
+            throw new DomainException("Номер круга должен быть положительным.");
+
         return new Match(
             Guid.NewGuid(),
             stageId,
@@ -124,7 +129,7 @@ public sealed class Match : AggregateRoot
             homeTeamId,
             awayTeamId,
             scheduledTimeUtc,
-            format);
+            format) { RoundNumber = roundNumber };
     }
 
     /// <summary>

@@ -34,7 +34,8 @@ public sealed record MatchDto(
     long PeriodPausedMilliseconds,
     DateTime? FinishedAtUtc,
     // Сколько событий протокола ждут разбора организатором
-    int EventsForReview
+    int EventsForReview,
+    int? RoundNumber = null
     )
 {
     internal static MatchDto From(Match match) => new(
@@ -62,6 +63,7 @@ public sealed record MatchDto(
         match.PausedAtUtc,
         match.PeriodPausedMilliseconds,
         match.FinishedAtUtc,
-        match.EventsForReview
+        match.EventsForReview,
+        match.RoundNumber
     );
 }

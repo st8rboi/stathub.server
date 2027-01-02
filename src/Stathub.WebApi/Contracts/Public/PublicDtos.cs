@@ -321,7 +321,8 @@ public sealed record PublicPlayerCareerRowDto(
 public sealed record PublicTransferDto(
     Guid Id, DateOnly Date, Guid PlayerId, string PlayerName, Guid TournamentId,
     string TournamentName, string LeagueName, string LeagueSlug,
-    Guid FromTeamId, string FromTeamName, Guid? ToTeamId, string? ToTeamName);
+    Guid FromTeamId, string FromTeamName, Guid? ToTeamId, string? ToTeamName,
+    string? PhotoUrl, string? LeagueLogoUrl, string? FromTeamLogoUrl, string? ToTeamLogoUrl);
 
 /// <summary>Профиль игрока: шапка и выступления в опубликованных лигах, свежие первыми.</summary>
 public sealed record PublicPlayerPageDto(

@@ -432,12 +432,12 @@ public sealed class PublicReadService(
     public async Task<List<PublicTransferDto>> ListTransfersAsync(CancellationToken cancellationToken)
     {
         var rows = await rosterService.ListTransfersAsync(cancellationToken);
-        var tournaments = new Dictionary<Guid, (string Name, string League, string Slug)>();
+        var tournaments = new Dictionary<Guid, (string Name, string League, string Slug, string? Logo)>();
         foreach (var id in rows.Select(row => row.TournamentId).Distinct())
         {
             var info = await tournamentReader.GetPublicInfoAsync(id, cancellationToken);
             if (info?.IsPublished == true)
-                tournaments[id] = (info.Name, info.LeagueName, info.LeagueSlug);
+                tournaments[id] = (info.Name, info.LeagueName, info.LeagueSlug, info.LeagueLogoUrl);
         }
 
         var latest = rows.Where(row => tournaments.ContainsKey(row.TournamentId))
@@ -450,11 +450,14 @@ public sealed class PublicReadService(
         return latest.Select(row =>
         {
             var tournament = tournaments[row.TournamentId];
+            var player = players.GetValueOrDefault(row.PlayerId);
+            var source = teams.GetValueOrDefault(row.FromTeamId);
+            var destination = row.ToTeamId is Guid id ? teams.GetValueOrDefault(id) : null;
             return new PublicTransferDto(row.Id, row.Date, row.PlayerId,
-                PlayerDisplayName.ToDisplay(players.GetValueOrDefault(row.PlayerId)?.FullName),
+                PlayerDisplayName.ToDisplay(player?.FullName),
                 row.TournamentId, tournament.Name, tournament.League, tournament.Slug,
-                row.FromTeamId, teams.GetValueOrDefault(row.FromTeamId)?.Name ?? "Команда",
-                row.ToTeamId, row.ToTeamId is Guid id ? teams.GetValueOrDefault(id)?.Name : null);
+                row.FromTeamId, source?.Name ?? "Команда", row.ToTeamId, destination?.Name,
+                player?.PhotoUrl, tournament.Logo, source?.LogoUrl, destination?.LogoUrl);
         }).ToList();
     }
 

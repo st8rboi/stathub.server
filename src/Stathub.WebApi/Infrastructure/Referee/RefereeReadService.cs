@@ -1,6 +1,7 @@
 using Stathub.Modules.Identity.Application;
 using Stathub.Modules.Identity.Application.Interfaces;
 using Stathub.Modules.Leagues.Application.Interfaces;
+using Stathub.Modules.Leagues.Application.Dtos;
 using Stathub.Modules.Matches.Application;
 using Stathub.Modules.Teams.Application;
 using Stathub.WebApi.Contracts.Referee;
@@ -42,20 +43,20 @@ public sealed class RefereeReadService(
         var teamName = (Guid id) => teams.TryGetValue(id, out var team) ? team.Name : "Команда";
         var teamLogo = (Guid id) => teams.TryGetValue(id, out var team) ? team.LogoUrl : null;
 
-        var stages = new Dictionary<Guid, string>();
+        var stages = new Dictionary<Guid, StagePublicInfoDto?>();
         foreach (var stageId in matches.Select(match => match.StageId).Distinct())
         {
             var stage = await stagePublicReader.GetAsync(stageId, cancellationToken);
-            stages[stageId] = stage?.StageName ?? string.Empty;
+            stages[stageId] = stage;
         }
 
         return matches
             .Select(match => new RefereeMatchDto(
                 match.Id,
                 match.StageId,
-                stages.GetValueOrDefault(match.StageId, string.Empty),
-                string.Empty,
-                string.Empty,
+                stages[match.StageId]?.StageName ?? string.Empty,
+                stages[match.StageId]?.TournamentName ?? string.Empty,
+                stages[match.StageId]?.LeagueName ?? string.Empty,
                 match.HomeTeamId,
                 teamName(match.HomeTeamId),
                 match.AwayTeamId,
@@ -66,7 +67,11 @@ public sealed class RefereeReadService(
                 match.CurrentPeriod,
                 match.PeriodsCount,
                 match.ScheduledTimeUtc,
-                match.StartedAtUtc))
+                match.StartedAtUtc,
+                teamLogo(match.HomeTeamId),
+                teamLogo(match.AwayTeamId),
+                stages[match.StageId]?.LeagueLogoUrl,
+                stages[match.StageId]?.LeagueId))
             .ToList();
     }
 }

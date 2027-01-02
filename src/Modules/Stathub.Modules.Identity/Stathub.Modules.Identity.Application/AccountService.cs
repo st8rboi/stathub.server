@@ -266,17 +266,32 @@ public sealed class AccountService(
             assignment.GrantedAtUtc);
     }
 
+    // Из других организаций доступны только личные назначения действующего судьи.
+    private async Task<IEnumerable<UserRoleAssignment>> CalendarAssignmentsAsync(
+        Guid userId, Guid tenantId, CancellationToken ct)
+    {
+        var roles = await assignments.GetActiveByUserAsync(userId, ct);
+        var memberships = roles.Where(a => a.Role == UserRole.Referee && a.ScopeType == RoleScopeType.Tenant)
+            .Select(a => a.TenantId).Distinct().ToList();
+        if (!memberships.Contains(tenantId) || memberships.Count == 1)
+            return roles.Where(a => a.TenantId == tenantId);
+
+        var active = (await tenants.GetByIdsAsync(memberships, ct))
+            .Where(t => t.Status == TenantStatus.Active).Select(t => t.Id).ToHashSet();
+        return roles.Where(a => a.TenantId == tenantId ||
+            (a.Role == UserRole.Referee && active.Contains(a.TenantId)));
+    }
+
     /// <summary>Матчи, на которые назначен пользователь (для «Мои матчи» судьи и статистика).</summary>
     public async Task<IReadOnlyList<Guid>> GetAssignedMatchIdsAsync(
         Guid userId,
         Guid tenantId,
         CancellationToken cancellationToken = default)
     {
-        var userAssignments = await assignments.GetActiveByUserAsync(userId, cancellationToken);
+        var calendar = await CalendarAssignmentsAsync(userId, tenantId, cancellationToken);
 
-        return userAssignments
-            .Where(assignment => assignment.TenantId == tenantId
-                                 && assignment.ScopeType == RoleScopeType.Match
+        return calendar
+            .Where(assignment => assignment.ScopeType == RoleScopeType.Match
                                  && assignment.ScopeId is not null)
             .Select(assignment => assignment.ScopeId!.Value)
             .Distinct()
@@ -292,11 +307,10 @@ public sealed class AccountService(
         Guid matchId,
         CancellationToken cancellationToken = default)
     {
-        var userAssignments = await assignments.GetActiveByUserAsync(userId, cancellationToken);
+        var calendar = await CalendarAssignmentsAsync(userId, tenantId, cancellationToken);
 
-        return userAssignments
-            .Where(assignment => assignment.TenantId == tenantId
-                                 && assignment.ScopeType == RoleScopeType.Match
+        return calendar
+            .Where(assignment => assignment.ScopeType == RoleScopeType.Match
                                  && assignment.ScopeId == matchId)
             .Select(assignment => assignment.Role)
             .Distinct()

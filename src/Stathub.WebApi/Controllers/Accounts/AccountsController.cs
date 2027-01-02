@@ -21,8 +21,42 @@ public sealed class AccountsController(
     AccountService accountService,
     MatchService matchService,
     TenantOwnershipGuard ownershipGuard,
+    Stathub.Modules.Leagues.Application.Interfaces.IStagePublicReader stages,
+    IUserRoleAssignmentRepository assignments,
     ICurrentUser currentUser) : ControllerBase
 {
+    [HttpGet("referees")]
+    public async Task<IActionResult> Directory(CancellationToken ct) =>
+        Ok(await accountService.RefereesAsync(currentUser.TenantId, ct));
+
+    [HttpPost("referees/{id:guid}")]
+    public async Task<IActionResult> Attach(Guid id, CancellationToken ct)
+    {
+        await accountService.AttachRefereeAsync(currentUser.TenantId, id, currentUser.UserId, ct);
+        return NoContent();
+    }
+
+    [HttpGet("referees/{id:guid}/career")]
+    public async Task<IActionResult> Career(Guid id, CancellationToken ct)
+    {
+        var roles = await assignments.GetActiveByUserAsync(id, ct);
+        if (!roles.Any(a => a.Role == UserRole.Referee && a.ScopeType == RoleScopeType.Tenant))
+            return NotFound();
+        var ids = roles.Where(a => a.Role == UserRole.Referee && a.ScopeType == RoleScopeType.Match
+                                   && a.ScopeId.HasValue).Select(a => a.ScopeId!.Value).Distinct().ToList();
+        var matches = await matchService.GetByIdsAsync(ids, ct);
+        var leagues = new List<(Guid Id, string Name, int Count)>();
+        foreach (var group in matches.GroupBy(m => m.StageId))
+        {
+            var info = await stages.GetAsync(group.Key, ct);
+            if (info != null) leagues.Add((info.LeagueId, info.LeagueName, group.Count()));
+        }
+        return Ok(leagues.GroupBy(l => l.Id).Select(g => new
+        {
+            Id = g.Key, Name = g.First().Name, Count = g.Sum(l => l.Count)
+        }).OrderByDescending(l => l.Count));
+    }
+
     [HttpGet("users")]
     public async Task<ActionResult<IReadOnlyList<UserSummaryDto>>> ListUsers(CancellationToken cancellationToken) =>
         Ok(await accountService.ListUsersAsync(currentUser.TenantId, cancellationToken));
@@ -40,7 +74,7 @@ public sealed class AccountsController(
             request.Password,
             request.Role,
             request.Email,
-            cancellationToken);
+            cancellationToken, request.ConfirmNamesake);
 
         return Ok(user);
     }

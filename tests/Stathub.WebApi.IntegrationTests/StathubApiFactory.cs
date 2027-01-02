@@ -252,7 +252,7 @@ public sealed class TestOrganizer(StathubApiFactory factory, HttpClient client)
         var userId = await (await Client.PostAsJsonAsync("/accounts/users", new
         {
             login,
-            displayName = role,
+            displayName = role, confirmNamesake = true,
             password = StathubApiFactory.Password,
             role
         })).ReadIdAsync();

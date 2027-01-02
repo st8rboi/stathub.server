@@ -7,6 +7,22 @@ namespace Stathub.Modules.Identity.Infrastructure.Persistence;
 
 internal sealed class UserRepository(IdentityDbContext dbContext) : IUserRepository
 {
+    public Task LockNameAsync(string name, CancellationToken ct) =>
+        dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({name}, 1))", ct);
+
+    public async Task<List<(Guid Id, string Name, Guid TenantId, string Organization)>> RefereesAsync(CancellationToken ct)
+    {
+        var rows = await (from a in dbContext.UserRoleAssignments
+                          join u in dbContext.Users on a.UserId equals u.Id
+                          join t in dbContext.Tenants on a.TenantId equals t.Id
+                          where a.Role == UserRole.Referee && a.ScopeType == RoleScopeType.Tenant
+                              && a.RevokedAtUtc == null && u.IsActive && !u.IsSuperAdmin
+                          orderby u.DisplayName, t.Name
+                          select new { u.Id, u.DisplayName, a.TenantId, t.Name }).ToListAsync(ct);
+        return rows.Select(r => (r.Id, r.DisplayName, r.TenantId, r.Name)).ToList();
+    }
+
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Users.FirstOrDefaultAsync(user => user.Id == id, cancellationToken);
 

@@ -5,6 +5,9 @@ namespace Stathub.Modules.Identity.Application.Interfaces;
 
 public interface IUserRepository
 {
+    Task<List<(Guid Id, string Name, Guid TenantId, string Organization)>> RefereesAsync(CancellationToken ct);
+    Task LockNameAsync(string name, CancellationToken ct);
+
     Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<User?> GetByLoginAsync(string normalizedLogin, CancellationToken cancellationToken = default);

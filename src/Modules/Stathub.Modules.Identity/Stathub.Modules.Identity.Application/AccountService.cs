@@ -92,6 +92,36 @@ public sealed class AccountService(
         return (tenant, user);
     }
 
+    private static string NameKey(string name) =>
+        string.Join(" ", name.ToUpperInvariant().Replace('Ё', 'Е')
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
+
+    public async Task<object> RefereesAsync(Guid tenantId, CancellationToken ct) =>
+        (await users.RefereesAsync(ct)).GroupBy(r => r.Id).Select(g => new
+        {
+            Id = g.Key, DisplayName = g.First().Name,
+            Member = g.Any(r => r.TenantId == tenantId),
+            Organizations = g.Select(r => r.Organization).ToArray()
+        }).ToArray();
+
+    public Task<bool> AttachRefereeAsync(Guid tenantId, Guid userId, Guid actor, CancellationToken ct) =>
+        assignments.WithStaffLockAsync(tenantId, async () =>
+        {
+            var user = await users.GetByIdAsync(userId, ct);
+            var roles = await assignments.GetActiveByUserAsync(userId, ct);
+            if (user is null || !user.IsActive || user.IsSuperAdmin ||
+                !roles.Any(a => a.Role == UserRole.Referee && a.ScopeType == RoleScopeType.Tenant))
+                throw new NotFoundException("Судья не найден.");
+            if (roles.Any(a => a.TenantId == tenantId && a.ScopeType == RoleScopeType.Tenant))
+                throw new ConflictException("Аккаунт уже состоит в организации.");
+
+            await EnsureStaffAccessAsync(tenantId, UserRole.Referee, userId, false, ct);
+            await assignments.AddAsync(UserRoleAssignment.Create(userId, tenantId, UserRole.Referee,
+                RoleScopeType.Tenant, grantedByUserId: actor), ct);
+            await assignments.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
     /// <summary>Организатор создаёт аккаунт сотрудника (судья/статистик/тренер/админ) в своей организации.</summary>
     public async Task<UserSummaryDto> CreateUserAsync(
         Guid tenantId,
@@ -101,7 +131,8 @@ public sealed class AccountService(
         string password,
         UserRole role,
         string? email = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool confirmNamesake = false)
     {
         if (role == UserRole.Organizer)
             throw new DomainException("Второго организатора выдаёт только платформа.");
@@ -118,6 +149,13 @@ public sealed class AccountService(
         return await assignments.WithStaffLockAsync(tenantId, async () =>
         {
             await EnsureStaffAccessAsync(tenantId, role, user.Id, false, cancellationToken);
+            if (role == UserRole.Referee)
+            {
+                var key = NameKey(user.DisplayName);
+                await users.LockNameAsync(key, cancellationToken);
+                if (!confirmNamesake && (await users.RefereesAsync(cancellationToken)).Any(r => NameKey(r.Name) == key))
+                    throw new ConflictException("Судья с таким ФИО уже есть. Проверьте справочник или подтвердите создание тёзки.");
+            }
             await users.AddAsync(user, cancellationToken);
             await assignments.AddAsync(assignment, cancellationToken);
             await users.SaveChangesAsync(cancellationToken);

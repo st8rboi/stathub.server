@@ -7,6 +7,31 @@ namespace Stathub.Modules.Rosters.Infrastructure.Persistence;
 
 internal sealed class TournamentTeamRepository(RostersDbContext dbContext) : ITournamentTeamRepository
 {
+    public async Task<List<TransferRow>> ListTransfersAsync(CancellationToken cancellationToken)
+    {
+        var entries = from registration in dbContext.PlayerRegistrations
+                      join team in dbContext.TournamentTeams on registration.TournamentTeamId equals team.Id
+                      select new { registration, team.TournamentId, team.TeamId };
+
+        // Обе заявки трансфера меняются в один день в пределах турнира.
+        var rows = await (
+            from source in entries
+            where source.registration.Status == PlayerRegistrationStatus.TransferredOut
+                  && source.registration.LeftOn != null
+            from target in entries.Where(item =>
+                item.TournamentId == source.TournamentId && item.TeamId != source.TeamId &&
+                item.registration.PlayerId == source.registration.PlayerId &&
+                item.registration.JoinedOn == source.registration.LeftOn).DefaultIfEmpty()
+            select new TransferRow(source.registration.Id, source.TournamentId,
+                source.registration.PlayerId, source.TeamId, (Guid?)target.TeamId,
+                source.registration.LeftOn!.Value)).ToListAsync(cancellationToken);
+
+        // Время не хранится. При нескольких возможных назначениях не угадываем команду.
+        return rows.GroupBy(row => row.Id)
+            .Select(group => group.Select(row => row.ToTeamId).Distinct().Count() == 1
+                ? group.First() : group.First() with { ToTeamId = null }).ToList();
+    }
+
     public Task<TournamentTeam?> GetByIdAsync(Guid tournamentTeamId, CancellationToken cancellationToken = default) =>
         dbContext.TournamentTeams
             .Include(tournamentTeam => tournamentTeam.Registrations)

@@ -78,6 +78,10 @@ public sealed class PublicController(PublicReadService publicReadService) : Cont
         CancellationToken cancellationToken) =>
         Ok(await publicReadService.GetTeamPageAsync(id, stageId, tournamentId, cancellationToken));
 
+    [HttpGet("transfers")]
+    public async Task<ActionResult<List<PublicTransferDto>>> GetTransfers(CancellationToken cancellationToken) =>
+        Ok(await publicReadService.ListTransfersAsync(cancellationToken));
+
     /// <summary>Профиль игрока: выступления за команды в опубликованных лигах со статистикой.</summary>
     [HttpGet("players/{id:guid}")]
     public async Task<ActionResult<PublicPlayerPageDto>> GetPlayer(

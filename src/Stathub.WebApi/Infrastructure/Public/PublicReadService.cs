@@ -429,6 +429,35 @@ public sealed class PublicReadService(
             .ToList();
     }
 
+    public async Task<List<PublicTransferDto>> ListTransfersAsync(CancellationToken cancellationToken)
+    {
+        var rows = await rosterService.ListTransfersAsync(cancellationToken);
+        var tournaments = new Dictionary<Guid, (string Name, string League, string Slug)>();
+        foreach (var id in rows.Select(row => row.TournamentId).Distinct())
+        {
+            var info = await tournamentReader.GetPublicInfoAsync(id, cancellationToken);
+            if (info?.IsPublished == true)
+                tournaments[id] = (info.Name, info.LeagueName, info.LeagueSlug);
+        }
+
+        var latest = rows.Where(row => tournaments.ContainsKey(row.TournamentId))
+            .OrderByDescending(row => row.Date).ThenBy(row => row.Id).Take(100).ToList();
+        if (latest.Count == 0) return [];
+        var players = (await GetPlayersAsync(latest.Select(row => row.PlayerId).Distinct().ToList(), cancellationToken))
+            .ToDictionary(player => player.Id);
+        var teams = await GetTeamsAsync(latest.SelectMany(row => new[] { row.FromTeamId, row.ToTeamId })
+            .OfType<Guid>().Distinct().ToList(), cancellationToken);
+        return latest.Select(row =>
+        {
+            var tournament = tournaments[row.TournamentId];
+            return new PublicTransferDto(row.Id, row.Date, row.PlayerId,
+                PlayerDisplayName.ToDisplay(players.GetValueOrDefault(row.PlayerId)?.FullName),
+                row.TournamentId, tournament.Name, tournament.League, tournament.Slug,
+                row.FromTeamId, teams.GetValueOrDefault(row.FromTeamId)?.Name ?? "Команда",
+                row.ToTeamId, row.ToTeamId is Guid id ? teams.GetValueOrDefault(id)?.Name : null);
+        }).ToList();
+    }
+
     /// <summary>
     /// Профиль игрока. Игрок общий для всех организаторов, поэтому, как и команда, виден только
     /// через заявки в опубликованных лигах: без них — 404, даже если игрок есть в справочнике.

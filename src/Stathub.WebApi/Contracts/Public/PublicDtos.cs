@@ -317,6 +317,12 @@ public sealed record PublicPlayerCareerRowDto(
     int PenaltyGoals,
     int PenaltiesMissed);
 
+/// <summary>Переход между командами опубликованной лиги.</summary>
+public sealed record PublicTransferDto(
+    Guid Id, DateOnly Date, Guid PlayerId, string PlayerName, Guid TournamentId,
+    string TournamentName, string LeagueName, string LeagueSlug,
+    Guid FromTeamId, string FromTeamName, Guid? ToTeamId, string? ToTeamName);
+
 /// <summary>Профиль игрока: шапка и выступления в опубликованных лигах, свежие первыми.</summary>
 public sealed record PublicPlayerPageDto(
     PublicPlayerDto Player,
